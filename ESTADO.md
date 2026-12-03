@@ -17,6 +17,7 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
   con estado ERROR el desplegable se llama «Detalle». Si la petición falla con 4xx (validación del backend: permiso,
   terminal, datos) el título es «No se pudo emitir la factura» y explica que no se creó ni llegó al SRI; si falla por
   red, tiempo o 5xx, avisa que no se sabe si se creó y que se revise en Facturas antes de reintentar (evita duplicar).
+  Pruebas: invoicing 45/45; suite completa 660, 640 OK y las 20 heredadas; lint 19 (línea base).
 
 - 2026-11-27 (Claude): reenvío automático con la misma clave en Lite (`facturada_sri_auto_resend`, ver ESTADO de Lite).
 - 2026-11-27 (Claude, incidente SRI JBAS014559): sin cambios de código en el front. Contrato

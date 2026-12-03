@@ -103,7 +103,8 @@ Línea base: 19 avisos heredados (18 errores, 1 advertencia). Un cambio no debe 
 
 ### Línea base conocida (2026-11-11, ronda con agentes)
 
-Última ejecución completa (2026-11-20): **649 pruebas, 629 aprobadas y 20 fallidas heredadas**.
+Última ejecución completa (2026-12-03): **660 pruebas, 640 aprobadas y 20 fallidas heredadas** (las mismas «should create»).
+Antes, el 2026-11-20: 649 pruebas, 629 aprobadas y 20 fallidas heredadas.
 Antes, el 2026-11-11: 634 pruebas, 614 aprobadas y 20 fallidas heredadas.
 Se añadieron **34 casos**: HTTP de liquidaciones (8), formulario (7), detalle (3),
 retención desde liquidación (3), diálogo/sección de anulación (6), anulación HTTP
