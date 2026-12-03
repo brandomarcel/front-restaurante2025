@@ -20,12 +20,17 @@ import { ELECTRONIC_DOCUMENT_KINDS, ElectronicDocumentKind, ElectronicDocumentKi
         <h3 class="font-semibold">Seguimiento electrónico</h3>
         <span class="rounded-lg bg-muted px-3 py-1 text-sm">{{ label }}</span>
       </div>
+      <p *ngIf="notice" class="rounded-lg p-3 text-sm font-medium" [ngClass]="noticeClass">{{ notice.text }}</p>
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="rounded-lg bg-muted/40 p-3"><p class="text-xs text-muted-foreground">Recepción SRI</p><strong>{{ reception }}</strong>
-          <p *ngIf="confirmed" class="text-xs text-success-700">Recepción confirmada por backend</p></div>
+          <p *ngIf="confirmed" class="text-xs text-success-700">El SRI confirmó que la recibió</p></div>
         <div class="rounded-lg bg-muted/40 p-3"><p class="text-xs text-muted-foreground">Autorización SRI</p><strong>{{ authorization }}</strong></div>
       </div>
-      <p *ngFor="let message of messages" class="text-sm break-words">{{ message }}</p>
+      <ng-container *ngIf="!notice"><p *ngFor="let message of messages" class="text-sm break-words">{{ message }}</p></ng-container>
+      <details *ngIf="notice && messages.length" class="text-sm">
+        <summary class="cursor-pointer text-xs text-muted-foreground">Detalle técnico</summary>
+        <p *ngFor="let message of messages" class="mt-1 break-words text-xs text-muted-foreground">{{ message }}</p>
+      </details>
       <a *ngIf="replacement" [routerLink]="[kindConfig.replacementRoute, replacement]"
         class="inline-block rounded-lg border border-border px-3 py-2 text-sm font-semibold">Abrir factura reemplazante</a>
       <p *ngIf="automaticQueryActive" class="rounded-lg bg-muted/40 p-3 text-sm">Consulta automática programada
@@ -45,7 +50,7 @@ import { ELECTRONIC_DOCUMENT_KINDS, ElectronicDocumentKind, ElectronicDocumentKi
         </div>
       </div>
       <div *ngIf="canResend" class="space-y-2 border-t border-border pt-3">
-        <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-900">El SRI no confirmó que recibió esta factura. Puedes reenviarla con la misma clave de acceso: si el SRI ya la tenía, no se duplica.</p>
+        <p class="text-sm text-muted-foreground">{{ autoResend ? 'Reenvío automático activo: se reintenta cada 10 minutos.' : 'Se reenvía con la misma clave; no se duplica.' }}</p>
         <p class="text-xs text-muted-foreground">Reenvíos: {{ resend.attempts ?? 0 }} de {{ resend.max_attempts ?? 0 }}</p>
         <button type="button" class="rounded-lg border border-border px-3 py-2 text-sm font-semibold" (click)="resendOpen = !resendOpen" [disabled]="busy">Reenviar al SRI (misma clave)</button>
         <div *ngIf="resendOpen" class="space-y-3">
@@ -55,6 +60,9 @@ import { ELECTRONIC_DOCUMENT_KINDS, ElectronicDocumentKind, ElectronicDocumentKi
         </div>
       </div>
       <p *ngIf="resendNote" class="text-xs text-muted-foreground">Reenvío con la misma clave: {{ resendNote }}</p>
+      <ul *ngIf="canResendPermission && resendHistory.length" class="space-y-0.5 text-xs text-muted-foreground">
+        <li *ngFor="let row of resendHistory">Reenvío {{ row.time }} · {{ row.who }}<span *ngIf="row.skipped"> · no salió</span></li>
+      </ul>
       <div *ngIf="canManage && canRegenerate" class="border-t border-border pt-3 space-y-2">
         <p class="text-sm text-muted-foreground">{{ electronic.regeneration_reason || document.regeneration_reason }}</p>
         <button type="button" class="rounded-lg border border-warning-300 px-3 py-2 text-sm font-semibold" [disabled]="busy" (click)="regenerate()">Regenerar mismo secuencial</button>
@@ -133,6 +141,25 @@ export class ElectronicStatusPanelComponent implements OnChanges, OnDestroy {
   get canResendPermission(): boolean {
     const business = typeof this.document?.business === 'object' ? this.document.business.name : this.document?.business;
     return !!business && business === this.capabilities.activeBusinessId && this.capabilities.hasPermission('billing.resend');
+  }
+  /** Frase corta para el usuario final (`electronic.user_notice` del backend). */
+  get notice(): { tone: string; text: string } | null {
+    const notice = this.closed ? null : this.electronic.user_notice;
+    return notice && String(notice.text || '').trim() ? notice : null;
+  }
+  get noticeClass(): string {
+    const tones: Record<string, string> = { info: 'bg-info-50 text-info-900', warn: 'bg-warning-50 text-warning-900',
+      danger: 'bg-danger-50 text-danger-900' };
+    return tones[this.notice?.tone ?? ''] ?? tones['info'];
+  }
+  get autoResend(): boolean { return backendFlag(this.resend?.auto_enabled); }
+  get resendHistory(): { time: string; who: string; skipped: boolean }[] {
+    const rows = Array.isArray(this.resend?.history) ? this.resend.history : [];
+    return rows.map((row: any) => ({
+      time: String(row?.at || '').slice(11, 16),
+      who: backendFlag(row?.automatic) ? 'automático' : String(row?.user || ''),
+      skipped: backendFlag(row?.skipped)
+    }));
   }
   get canResend(): boolean { return !!this.resend && backendFlag(this.resend.available) && this.canResendPermission; }
   get resendNote(): string {

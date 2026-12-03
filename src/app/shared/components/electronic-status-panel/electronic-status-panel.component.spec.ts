@@ -209,4 +209,56 @@ describe('Electronic status panel', () => {
       fixture.destroy();
     });
   });
+
+  describe('aviso corto para el usuario final', () => {
+    const render = (electronic: any, perms: Record<string, boolean> = { 'billing.resend': true }) => {
+      TestBed.configureTestingModule({ imports: [ElectronicStatusPanelComponent], providers: [provideRouter([]),
+        { provide: CompanyCapabilitiesService, useValue: { activeBusinessId: 'FBU-1', hasPermission: (p: string) => !!perms[p] } },
+        { provide: ElectronicReviewService, useValue: {} },
+        { provide: ElectronicDocumentUpdatesService, useValue: updates }] });
+      const fixture = TestBed.createComponent(ElectronicStatusPanelComponent);
+      fixture.componentRef.setInput('document', { ...panel.document, sri_message: 'SOAP Fault del SRI: JBAS014559',
+        electronic: { ...panel.document.electronic, ...electronic } });
+      fixture.detectChanges();
+      return fixture;
+    };
+    it('shows the one-line notice and folds the technical message', () => {
+      const fixture = render({ user_notice: { tone: 'warn', text: 'El SRI no confirmó que la recibió. Reenvíala hoy.' } });
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.textContent).toContain('El SRI no confirmó que la recibió. Reenvíala hoy.');
+      const details = element.querySelector('details');
+      expect(details).not.toBeNull();
+      expect(details!.open).toBeFalse();
+      expect(details!.textContent).toContain('Detalle técnico');
+      fixture.destroy();
+    });
+    it('without notice keeps the messages visible as before', () => {
+      const fixture = render({});
+      expect(fixture.nativeElement.querySelector('details')).toBeNull();
+      fixture.destroy();
+    });
+    it('uses the tone color tokens', () => {
+      const fixture = render({ user_notice: { tone: 'danger', text: 'No se pudo enviar al SRI.' } });
+      expect(fixture.componentInstance.noticeClass).toBe('bg-danger-50 text-danger-900');
+      fixture.destroy();
+    });
+    it('says when the automatic resend is active and lists resends', () => {
+      const fixture = render({ resend_same_key: { available: true, reason: '', attempts: 2, max_attempts: 3, auto_enabled: true,
+        history: [{ at: '2026-10-09 20:30:12', user: 'Administrator', automatic: true, skipped: false },
+          { at: '2026-10-09 20:41:00', user: 'gerente@x.com', automatic: false, skipped: true }] } });
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('Reenvío automático activo');
+      expect(text).toContain('Reenvío 20:30 · automático');
+      expect(text).toContain('Reenvío 20:41 · gerente@x.com · no salió');
+      fixture.destroy();
+    });
+    it('hides the resend history from users without billing.resend', () => {
+      const fixture = render({ user_notice: { tone: 'warn', text: 'Avisa hoy al administrador.' },
+        resend_same_key: { available: true, attempts: 1, max_attempts: 3, history: [{ at: '2026-10-09 20:30:12', automatic: true }] } }, {});
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('Avisa hoy al administrador.');
+      expect(text).not.toContain('Reenvío 20:30');
+      fixture.destroy();
+    });
+  });
 });

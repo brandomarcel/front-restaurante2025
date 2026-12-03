@@ -133,7 +133,8 @@ Funciones:
 - Empresa de demostración (`is_demo`, solo la marca un System Manager en el Desk): factura solo en Pruebas. En
   Configuración la opción «Producción» sale desactivada con la nota «Empresa de demostración»; el backend lo exige
   (perfil tributario, cliente API y toda emisión en Producción). Una empresa ya en Producción no se marca demo.
-- Desde dónde se factura: sin POS, «Facturar» deja elegir establecimiento y punto de emisión. Con POS (`pos_terminal`)
+- Desde dónde se factura: sin POS, «Facturar» deja elegir establecimiento y punto de emisión, a cualquier rol que
+  factura (desde 2026-12-03 el backend ya no pide terminal a Facturación o Cajero sin POS). Con POS (`pos_terminal`)
   la factura sale de la terminal activa (fija serie, bodega y caja), que se elige o cambia desde el chip del encabezado
   de Facturar o desde la barra superior; varios establecimientos = una terminal por establecimiento. Cambiar recarga la
   página y, con productos en el carrito, pide confirmación.
@@ -403,7 +404,10 @@ Funciones:
   mismo día**; en el panel de seguimiento (`electronic.resend_same_key`: `available`, `reason`, `attempts`,
   `max_attempts`), con motivo obligatorio y confirmación. Solo Administrador y Gerente (`billing.resend`). Si el SRI ya
   la tenía no se duplica. Desde el día siguiente solo queda revisión manual + regenerar. Sin disponibilidad, muestra la
-  razón como nota.
+  razón como nota. Con `facturada_sri_auto_resend: 1` en el site_config, Lite además la reenvía solo cada 10 minutos
+  con las mismas reglas (motivo «Reenvio automatico…»). El servicio SRI reintenta solo, al emitir, ante cortes y ante
+  el SRI «apagándose» (JBAS014559). Desk ▸ «Facturas SRI sin confirmar» (System Manager) y correos a
+  `facturada_sri_alert_emails` (21:00, 23:00, intermitencia y reenvíos automáticos).
 - Anular una factura autorizada que el negocio **ya anuló en el portal del SRI** (desde 2026-11-10): detalle de la
   factura ▸ tarjeta lateral «Anular factura» (único lugar para anular: «Anular con nota de crédito» y «Ya la anulé en el
   SRI», con su explicación y el motivo si está bloqueado; el encabezado no tiene botón «Anular»). Fecha de la anulación en el

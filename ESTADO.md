@@ -1,6 +1,6 @@
 # Estado del proyecto Facturada
 
-Última actualización: 2026-11-27.
+Última actualización: 2026-12-03.
 
 ## Objetivo Actual
 
@@ -9,6 +9,16 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 
 ## Últimos Cambios (Hecho)
 
+- 2026-12-03 (Claude): un usuario Facturación de un negocio solo con facturación recibía «No tiene un terminal POS
+  activo asignado para facturar.» al emitir, aunque «Facturar» le dejaba elegir establecimiento y punto. Era el
+  backend (core `resolve_pos_terminal_for_invoice` pedía terminal a todo rol que no fuera Administrador/Gerente sin
+  mirar si había POS); corregido en core.
+- 2026-12-03 (Claude): la tarjeta de resultado de «Facturar» ya no pone los errores internos bajo «Mensajes del SRI»:
+  con estado ERROR el desplegable se llama «Detalle». Si la petición falla con 4xx (validación del backend: permiso,
+  terminal, datos) el título es «No se pudo emitir la factura» y explica que no se creó ni llegó al SRI; si falla por
+  red, tiempo o 5xx, avisa que no se sabe si se creó y que se revise en Facturas antes de reintentar (evita duplicar).
+
+- 2026-11-27 (Claude): reenvío automático con la misma clave en Lite (`facturada_sri_auto_resend`, ver ESTADO de Lite).
 - 2026-11-27 (Claude, incidente SRI JBAS014559): sin cambios de código en el front. Contrato
   `frontend_electronic_states.md` suma `resend_skipped` (reenvío saltado → `resent: false` con mensaje, ya lo muestra
   el panel como «no reenviada») y `sri_lookup` (informativo). Servicio SRI y Lite corregidos (ver sus `ESTADO.md`);

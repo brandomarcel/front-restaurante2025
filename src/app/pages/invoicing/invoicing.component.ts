@@ -95,6 +95,12 @@ export class InvoicingComponent implements OnInit, OnDestroy {
   }
   emissionState: LiteEmissionState | null = null;
   emissionMessages: string[] = [];
+  /**
+   * La petición de emisión falló (el mensaje es del sistema, no del SRI): 'rejected' = el backend la rechazó con una
+   * validación (4xx), la factura no se creó; 'unknown' = red, tiempo agotado o 5xx, pudo haberse creado.
+   */
+  emissionRequestFailure: 'rejected' | 'unknown' | null = null;
+  get emissionRequestFailed(): boolean { return this.emissionRequestFailure !== null; }
   emissionInvoiceName = '';
   emissionAccessKey = '';
   emissionAuthorizationNumber = '';
@@ -1014,6 +1020,7 @@ export class InvoicingComponent implements OnInit, OnDestroy {
             .subscribe({
             next: (res) => {
               this.emissionState = res?.state || null;
+              this.emissionRequestFailure = null;
               this.emissionMessages = Array.isArray(res?.messages) ? res.messages : [];
               this.emissionInvoiceName = String(res?.invoiceName || this.extractInvoiceName(res) || '').trim();
               this.emissionAccessKey = String(res?.accessKey || res?.emission?.access_key || '').trim();
@@ -1132,6 +1139,8 @@ export class InvoicingComponent implements OnInit, OnDestroy {
   private handleEmissionError(err: any): void {
     const message = this.getErrorMessage(err);
     this.emissionState = 'ERROR';
+    const status = Number(err?.status) || 0;
+    this.emissionRequestFailure = status >= 400 && status < 500 ? 'rejected' : 'unknown';
     this.emissionMessages = [message];
     toast.error(message);
   }
@@ -1160,6 +1169,7 @@ export class InvoicingComponent implements OnInit, OnDestroy {
     this.isProductSearchOpen = false;
     this.clearSelectedCustomer();
     this.emissionState = null;
+    this.emissionRequestFailure = null;
     this.emissionMessages = [];
     this.emissionInvoiceName = '';
     this.emissionAccessKey = '';
@@ -1269,8 +1279,16 @@ export class InvoicingComponent implements OnInit, OnDestroy {
       case 'PROCESSING': return 'Factura enviada. Autorización pendiente';
       case 'REJECTED': return 'El SRI rechazó el comprobante';
       case 'PROVIDER_ERROR': return 'No se pudo completar el envío';
-      default: return 'Error al emitir la factura';
+      default: return this.emissionRequestFailed ? 'No se pudo emitir la factura' : 'Error al emitir la factura';
     }
+  }
+
+  /**
+   * Solo los estados que vienen de la respuesta del SRI llevan «Mensajes del SRI». Un ERROR puede ser una
+   * validación del sistema (permiso, terminal, datos) que nunca llegó al SRI.
+   */
+  get emissionMessagesLabel(): string {
+    return this.emissionState === 'ERROR' ? 'Detalle' : 'Mensajes del SRI';
   }
 
   // ------------------ Utilidades ------------------
