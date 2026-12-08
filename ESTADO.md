@@ -1,6 +1,6 @@
 # Estado del proyecto Facturada
 
-Última actualización: 2026-12-03.
+Última actualización: 2026-12-08.
 
 ## Objetivo Actual
 
@@ -8,6 +8,19 @@ Mantener una memoria breve del progreso y los pendientes sin ampliar `CLAUDE.md`
 El trabajo local observado se concentra en la configuración de desarrollo del frontend Angular y su conexión con Frappe.
 
 ## Últimos Cambios (Hecho)
+
+- 2026-12-08 (Claude): **BMARC vende firmas electrónicas y avisa por correo cuando la firma va a vencer.** Backend
+  en core (`api/signature_offer.py`, ver su ESTADO): correo con la marca FacturADA a los 30, 15 y 7 días, cada día de
+  los últimos 5 y el día que vence, con los precios y «Quiero renovar mi firma» (WhatsApp de BMARC). Precios en el
+  Desk (FacturADA Signature Price); lanzamiento: natural 7 d $7,49 · 30 d $9,99 · 1 año $15,99 · 2 años $24,99
+  (recomendada) · 3 años $34,99 · 4 años $43,99 · 5 años $49,99; jurídica $8,49 · $11,49 · $19,99 · $31,99 · $41,99
+  · $49,99 · $57,99 (IVA incluido). Front: `shared/components/signature-offer-card` + `services/signature-offer.service.ts`
+  (`get_signature_offer`), al final de Configuración ▸ Firma (siempre) y en el Dashboard bajo «Necesita tu atención»
+  en modo compacto (1, 2 y 3 años) cuando la firma venció o vence en ≤ 30 días, para `business.settings.manage`.
+  Pruebas: backend `test_signature_offer` 18/18 OK; app core 118, solo la falla previa de `test_desk_setup`. Front:
+  build y lint OK (19, línea base); el spec nuevo del componente no se pudo correr (ChromeHeadless sin
+  `libasound.so.2` en el servidor). Pendiente: `migrate` en producción y `facturada_signature_sales_emails` en su
+  site_config.
 
 - 2026-12-03 (Claude): un usuario Facturación de un negocio solo con facturación recibía «No tiene un terminal POS
   activo asignado para facturar.» al emitir, aunque «Facturar» le dejaba elegir establecimiento y punto. Era el

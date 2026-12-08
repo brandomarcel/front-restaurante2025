@@ -10,6 +10,7 @@ import { AlertService } from '../../core/services/alert.service';
 import { UtilsService } from '../../core/services/utils.service';
 import { CompanyCapabilitiesService, CompanyPlan } from 'src/app/core/services/company-capabilities.service';
 import { MenuService } from 'src/app/modules/layout/services/menu.service';
+import { SignatureOfferCardComponent } from 'src/app/shared/components/signature-offer-card/signature-offer-card.component';
 import { PlanOverviewComponent } from './plan-overview/plan-overview.component';
 
 interface CertificateInfo {
@@ -28,7 +29,7 @@ type LiteSettingsTab = 'general' | 'tax-profile' | 'certificate' | 'plan' | 'est
 
 @Component({
   selector: 'app-company',
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, OnlyNumbersDirective, PlanOverviewComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, OnlyNumbersDirective, PlanOverviewComponent, SignatureOfferCardComponent],
   templateUrl: './company.component.html',
   styleUrl: './company.component.scss'
 })

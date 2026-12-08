@@ -351,6 +351,17 @@ Pendientes / riesgos:
 
 Reporta los resultados tal como salieron: si algo no se ejecutó o falló, dilo.
 
+## Cubierto: aviso de firma por vencer y oferta de firmas (2026-12-08, subagentes)
+
+- Backend `facturada_core.api.test_signature_offer` (18 OK): tipo de firma por RUC, umbral del aviso (el más cercano
+  por arriba: a 20 días con el de 30 enviado no sale nada), secuencia 30/15/7/5…0, sin repetir el mismo día, firma
+  nueva reinicia, día sin correr, destinatarios (negocio, perfil, Administradores activos; ventas en bcc), sin
+  destinatarios no envía ni marca, mensaje sin costo del proveedor, `get_signature_offer` sin `cost` y con permisos,
+  reglas del DocType de precios, `seed_default_prices` idempotente, `run_daily` aislado por perfil.
+- App core completa: 118, solo la falla previa `test_desk_setup.test_setup_is_repeatable_and_preserves_local_additions`.
+- Front: `signature-offer-card.component.spec.ts` (3 casos) escrito pero **sin correr**: ChromeHeadless no arranca en
+  el servidor por falta de `libasound.so.2`. Build y lint OK.
+
 ## Cubierto: reenviar al SRI con la misma clave y Desk de factura (2026-11-27, subagentes)
 
 - sri-service `npm test` 47/47: `test/resend-same-key.test.js` (caché PROCESSING sin confirmar + marca → vuelve a

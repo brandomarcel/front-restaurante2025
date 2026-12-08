@@ -12,6 +12,7 @@ import { InventoryService } from 'src/app/services/inventory.service';
 import { OrdersService } from 'src/app/services/orders.service';
 import { CASH_OPERATOR_PERMISSIONS } from 'src/app/core/utils/cash-register';
 import { ApiPanelComponent } from '../../components/api-panel/api-panel.component';
+import { SignatureOfferCardComponent } from 'src/app/shared/components/signature-offer-card/signature-offer-card.component';
 import { AttentionListComponent } from '../../components/attention-list/attention-list.component';
 import { BillingKpisComponent } from '../../components/billing-kpis/billing-kpis.component';
 import { BillingPanelComponent } from '../../components/billing-panel/billing-panel.component';
@@ -55,7 +56,8 @@ type OperationsResult = { metrics: OperationsMetrics } | { error: unknown };
     BillingKpisComponent,
     BillingPanelComponent,
     ApiPanelComponent,
-    ServicePanelComponent
+    ServicePanelComponent,
+    SignatureOfferCardComponent
   ],
   templateUrl: './dashboard-home.component.html'
 })
@@ -262,6 +264,13 @@ export class DashboardHomeComponent implements OnInit, OnDestroy {
   get canReadInvoices(): boolean {
     return this.capabilities.hasPermission('billing.read')
       && (['direct_invoice', 'generic_pos', 'api'] as const).some((feature) => this.capabilities.isEnabled(feature));
+  }
+
+  /** Oferta de renovación: firma vencida o por vencer, solo para quien puede gestionarla. */
+  get showSignatureOffer(): boolean {
+    const sig = this.signature;
+    if (!sig || sig.missing || this.layout.view === 'service') return false;
+    return (sig.expired || (sig.daysLeft !== null && sig.daysLeft <= 30)) && this.capabilities.hasPermission('business.settings.manage');
   }
 
   /** «Todo en orden» solo cuando terminó de cargar todo lo que se revisa. */

@@ -20,6 +20,8 @@
 
   <app-attention-list [items]="attention" [showAllClear]="attentionSettled"></app-attention-list>
 
+  <app-signature-offer-card *ngIf="showSignatureOffer" [compact]="true" class="mb-4 block"></app-signature-offer-card>
+
   <app-operations-panel *ngIf="layout.view === 'operations'"
     [metrics]="operationsMetrics"
     [loading]="operationsLoading"

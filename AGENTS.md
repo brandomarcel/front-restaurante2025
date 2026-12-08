@@ -327,6 +327,13 @@ Funciones:
   depósito» por el código 20 sin los cheques. El RIDE muestra el nombre y el código SRI de cada pago; el cierre de caja
   cuenta por código (Efectivo, Débito, Crédito y «Transferencia, depósito o cheque»).
 - Datos tributarios: RUC, régimen, agente de retención, obligado a llevar contabilidad
+- Firma electrónica por vencer y venta de firmas (desde 2026-12-08): el backend (core `api/signature_offer.py`) manda
+  cada día a las 8:00 un correo con la marca FacturADA a los 30, 15 y 7 días, cada día de los últimos 5 y el día que
+  vence (al correo del negocio y sus Administradores; copia oculta a `facturada_signature_sales_emails`). Cada aviso
+  sale una vez por firma; al subir una nueva se reinician. BMARC vende firmas: precios en el Desk (FacturADA Signature
+  Price, natural o jurídica según el RUC; el costo del proveedor nunca llega al front). La tarjeta
+  `app-signature-offer-card` muestra los precios y «Quiero renovar mi firma» (WhatsApp) al final de Configuración ▸
+  Firma y, compacta, en el Dashboard cuando la firma venció o vence en ≤ 30 días (`business.settings.manage`).
 - Largos y formatos del SRI (ficha técnica v2.26) en la guía de remisión y la liquidación: el front los limita en
   cada campo y Lite los vuelve a validar antes de emitir (`api/sri_limits.py`). Placa con los formatos de la ANT
   (ABC1234, moto AB023C, MAQN99999…), guardada sin espacios ni guiones; código interno de la guía opcional; la unidad
