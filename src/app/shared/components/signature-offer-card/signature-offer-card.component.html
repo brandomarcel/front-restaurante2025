@@ -10,21 +10,17 @@
     <div class="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-3" [ngClass]="compact ? '' : 'lg:grid-cols-4'">
       <label
         *ngFor="let p of prices"
-        class="relative flex cursor-pointer flex-col items-center rounded-lg border bg-background px-3 pb-3 text-center transition-colors"
-        [ngClass]="[
-          p.recommended ? 'pt-5' : 'pt-3',
-          p.days === selectedDays ? 'border-primary ring-2 ring-primary' : 'border-border hover:border-primary/50',
-        ]"
+        class="relative flex cursor-pointer flex-col items-center rounded-lg border bg-background px-3 pb-3 pt-4 text-center transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-primary"
+        [ngClass]="p.days === selectedDays ? 'border-primary ring-2 ring-primary' : 'border-border hover:border-primary/50'"
         [attr.data-recommended]="p.recommended ? 'true' : null"
         [attr.data-selected]="p.days === selectedDays ? 'true' : null">
         <input
           type="radio"
-          class="peer sr-only"
+          class="sr-only"
           [name]="groupName"
           [value]="p.days"
           [checked]="p.days === selectedDays"
           (change)="select(p)" />
-        <span class="pointer-events-none absolute inset-0 rounded-lg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
 
         <span
           *ngIf="p.recommended"
