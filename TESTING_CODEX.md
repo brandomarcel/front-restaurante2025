@@ -359,8 +359,13 @@ Reporta los resultados tal como salieron: si algo no se ejecutó o falló, dilo.
   destinatarios no envía ni marca, mensaje sin costo del proveedor, `get_signature_offer` sin `cost` y con permisos,
   reglas del DocType de precios, `seed_default_prices` idempotente, `run_daily` aislado por perfil.
 - App core completa: 118, solo la falla previa `test_desk_setup.test_setup_is_repeatable_and_preserves_local_additions`.
-- Front: `signature-offer-card.component.spec.ts` (3 casos) escrito pero **sin correr**: ChromeHeadless no arranca en
-  el servidor por falta de `libasound.so.2`. Build y lint OK.
+- Front: `signature-offer-card.component.spec.ts` 9/9 (elegir vigencia, recomendada por defecto, enlace de WhatsApp con
+  vigencia, precio, negocio y RUC; respaldo `whatsapp_url`; jurídica; compacto; error). Suite completa: 669, 649 OK y
+  las 20 heredadas, sin fallas nuevas. Build y lint OK.
+- Karma en este servidor (falta `libasound.so.2` y no hay root): descargar el .deb de
+  `archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2_1.2.6.1-1ubuntu1_amd64.deb`, extraerlo con `dpkg -x` en
+  una carpeta propia, exportar `LD_LIBRARY_PATH=<carpeta>/usr/lib/x86_64-linux-gnu`,
+  `CHROME_BIN=$HOME/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome` y usar un launcher con `--no-sandbox`.
 
 ## Cubierto: reenviar al SRI con la misma clave y Desk de factura (2026-11-27, subagentes)
 

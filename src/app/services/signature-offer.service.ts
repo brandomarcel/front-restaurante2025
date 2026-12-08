@@ -17,7 +17,12 @@ export interface SignaturePrice {
 export interface SignatureOffer {
   person_type: 'Natural' | 'Juridica';
   prices: SignaturePrice[];
+  /** Mensaje genérico ya armado (respaldo). */
   whatsapp_url: string;
+  /** Número de ventas de BMARC, sin «+». */
+  whatsapp_number?: string;
+  business_name?: string;
+  ruc?: string;
   /** Días que faltan para que venza la firma (negativo = vencida); null sin firma. */
   days_left: number | null;
 }

@@ -52,12 +52,84 @@ describe('SignatureOfferCardComponent', () => {
     const fixture = create(true);
     flush({ message: { data: { person_type: 'Natural', prices: PRICES, whatsapp_url: 'https://wa.me/593', days_left: null } } });
     fixture.detectChanges();
-    const text = fixture.nativeElement.textContent;
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('label')).map((l: any) => l.textContent);
+    expect(labels.length).toBe(3);
+    expect(labels.some((t: string) => t.includes('1 año'))).toBeTrue();
+    expect(labels.some((t: string) => t.includes('3 años'))).toBeTrue();
+    expect(labels.some((t: string) => t.includes('7 días') || t.includes('5 años'))).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Vigencias de 7 días a 5 años en Configuración');
+  });
+  const OFFER = (extra: any = {}) => ({
+    message: {
+      data: {
+        person_type: 'Natural', prices: PRICES, whatsapp_url: 'https://wa.me/593?text=generico',
+        whatsapp_number: '593999', business_name: 'CAFETERIA DEMO', ruc: '1790012345001', days_left: 5, ...extra,
+      },
+    },
+  });
+  const href = (el: HTMLElement) =>
+    decodeURIComponent(el.querySelector('[data-testid="signature-offer-whatsapp"]')!.getAttribute('href')!);
+
+  it('selects the recommended validity by default', () => {
+    const fixture = create(false);
+    flush(OFFER());
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const selected = el.querySelectorAll('[data-selected="true"]');
+    expect(selected.length).toBe(1);
+    expect(selected[0].getAttribute('data-recommended')).toBe('true');
+    expect(href(el)).toContain('2 años');
+  });
+
+  it('falls back to 1 year when none is recommended', () => {
+    const fixture = create(false);
+    flush(OFFER({ prices: PRICES.map((p) => ({ ...p, recommended: false })) }));
+    fixture.detectChanges();
+    expect(href(fixture.nativeElement)).toContain('1 año');
+  });
+
+  it('changing the radio updates data-selected and the WhatsApp link', () => {
+    const fixture = create(false);
+    flush(OFFER());
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const radios = el.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    const oneYear = Array.from(radios).find((r) => r.closest('label')?.textContent?.includes('1 año'))!;
+    oneYear.click();
+    fixture.detectChanges();
+    const selected = el.querySelectorAll('[data-selected="true"]');
+    expect(selected.length).toBe(1);
+    expect(selected[0].textContent).toContain('1 año');
+    const text = href(el);
     expect(text).toContain('1 año');
-    expect(text).toContain('3 años');
-    expect(text).not.toContain('7 días');
-    expect(text).not.toContain('5 años');
-    expect(text).toContain('Más vigencias en Configuración');
+    expect(text).toContain('$15,99');
+    expect(text).toContain('CAFETERIA DEMO');
+    expect(text).toContain('1790012345001');
+    expect(text).toContain('persona natural');
+    expect(el.querySelector('[data-testid="signature-offer-whatsapp"]')!.getAttribute('href')).toContain('https://wa.me/593999?text=');
+  });
+
+  it('uses whatsapp_url when there is no whatsapp_number', () => {
+    const fixture = create(false);
+    flush(OFFER({ whatsapp_number: undefined }));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="signature-offer-whatsapp"]').getAttribute('href'),
+    ).toBe('https://wa.me/593?text=generico');
+  });
+
+  it('says persona jurídica for Juridica', () => {
+    const fixture = create(false);
+    flush(OFFER({ person_type: 'Juridica' }));
+    fixture.detectChanges();
+    expect(href(fixture.nativeElement)).toContain('persona jurídica');
+  });
+
+  it('compact mode renders only 1, 2 and 3 year radios', () => {
+    const fixture = create(true);
+    flush(OFFER());
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('input[type="radio"]').length).toBe(3);
   });
 
   it('renders nothing on error', () => {

@@ -18,9 +18,11 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
   (`get_signature_offer`), al final de Configuración ▸ Firma (siempre) y en el Dashboard bajo «Necesita tu atención»
   en modo compacto (1, 2 y 3 años) cuando la firma venció o vence en ≤ 30 días, para `business.settings.manage`.
   Pruebas: backend `test_signature_offer` 18/18 OK; app core 118, solo la falla previa de `test_desk_setup`. Front:
-  build y lint OK (19, línea base); el spec nuevo del componente no se pudo correr (ChromeHeadless sin
-  `libasound.so.2` en el servidor). Pendiente: `migrate` en producción y `facturada_signature_sales_emails` en su
-  site_config.
+  build y lint OK (19, línea base). Mismo día, a pedido del usuario: la tarjeta deja **elegir la vigencia** (radio,
+  por defecto la recomendada), muestra «Elegiste … Si la emites hoy, vale hasta …» y «Pedir por WhatsApp» manda la
+  vigencia, el precio, el negocio y el RUC (`get_signature_offer` suma `whatsapp_number`, `business_name`, `ruc`).
+  Spec 9/9; suite 669 (20 heredadas). Pendiente: `migrate` en producción y `facturada_signature_sales_emails` en su
+  site_config; capturas en el navegador (la clave guardada del usuario de pruebas ya no entra).
 
 - 2026-12-03 (Claude): un usuario Facturación de un negocio solo con facturación recibía «No tiene un terminal POS
   activo asignado para facturar.» al emitir, aunque «Facturar» le dejaba elegir establecimiento y punto. Era el
