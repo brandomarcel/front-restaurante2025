@@ -358,10 +358,17 @@ Reporta los resultados tal como salieron: si algo no se ejecutó o falló, dilo.
   nueva reinicia, día sin correr, destinatarios (negocio, perfil, Administradores activos; ventas en bcc), sin
   destinatarios no envía ni marca, mensaje sin costo del proveedor, `get_signature_offer` sin `cost` y con permisos,
   reglas del DocType de precios, `seed_default_prices` idempotente, `run_daily` aislado por perfil.
+- Backend `facturada_core.api.test_subscription_notice` (15 OK, 2026-12-17): umbrales 30/15/7/3/1/0 y vencido (-1 a
+  -3), secuencia sin repetir, renovar reinicia, día sin correr, no avisa (Suspendido, Cancelado, negocio inactivo, sin
+  fecha de fin, renovación programada), Vencido solo con el aviso de vencido, destinatarios (negocio y Administradores;
+  `facturada_plan_sales_emails` en bcc o, si falta, la lista de firmas), asuntos y mensaje, `run_daily` aislado. En la
+  misma corrida `test_signature_offer` 18 OK y `test_subscriptions` 11 OK.
 - App core completa: 118, solo la falla previa `test_desk_setup.test_setup_is_repeatable_and_preserves_local_additions`.
 - Front: `signature-offer-card.component.spec.ts` 9/9 (elegir vigencia, recomendada por defecto, enlace de WhatsApp con
   vigencia, precio, negocio y RUC; respaldo `whatsapp_url`; jurídica; compacto; error). Suite completa: 669, 649 OK y
   las 20 heredadas, sin fallas nuevas. Build y lint OK.
+- Backend para el navegador: `bench --site facturada_core_simple_test serve --port 8002`. Sin `--site` atiende el
+  `default_site` (restaurante_bmarc) y el login responde 401 aunque la clave sea correcta.
 - Karma en este servidor (falta `libasound.so.2` y no hay root): descargar el .deb de
   `archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2_1.2.6.1-1ubuntu1_amd64.deb`, extraerlo con `dpkg -x` en
   una carpeta propia, exportar `LD_LIBRARY_PATH=<carpeta>/usr/lib/x86_64-linux-gnu`,

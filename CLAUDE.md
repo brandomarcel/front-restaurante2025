@@ -384,6 +384,12 @@ Funciones:
 - En el front, Configuración ▸ Plan (`pages/company/plan-overview/`, Administrador y Gerente) muestra módulos
   incluidos, aviso de vencimiento (≤ 30 días), cambio programado, historial (sin notas internas ni referencia de
   pago) y «Renovar o cambiar de plan», que abre WhatsApp de BMARC con el mensaje armado. El negocio no renueva solo.
+- Correo de plan por vencer (desde 2026-12-17, core `api/subscription_notice.py`, 8:00): a los 30, 15, 7, 3 y 1 días,
+  el día que vence y uno al vencer (hasta 3 días después), con la marca FacturADA, plan, módulos, cupo usado y «Quiero
+  renovar mi plan» (WhatsApp). Al negocio y sus Administradores; ventas en copia oculta (`facturada_plan_sales_emails`,
+  o la lista de firmas si no existe). Cada aviso sale una vez por fecha de fin; renovar los reinicia. No avisa con una
+  renovación programada ni sin fecha de fin (Demo). Planes por comprobantes: correo al usar el 80 %, 95 % y 100 % del cupo, en el momento en que se autoriza el
+  comprobante (uno por umbral y período; mes nuevo, renovación o cambio de cupo reinician; Demo: «contrata un plan»).
 
 ## Ventas
 

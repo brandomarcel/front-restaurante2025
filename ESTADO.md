@@ -1,6 +1,6 @@
 # Estado del proyecto Facturada
 
-Última actualización: 2026-12-08.
+Última actualización: 2026-12-17.
 
 ## Objetivo Actual
 
@@ -9,6 +9,12 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 
 ## Últimos Cambios (Hecho)
 
+- 2026-12-17 (Claude): **correo de plan por vencer** (solo backend, core `api/subscription_notice.py`, ver su ESTADO):
+  a los 30, 15, 7, 3 y 1 días, el día que vence y uno al vencer, con plan, módulos, cupo usado y «Quiero renovar mi
+  plan» (WhatsApp). Mismos destinatarios que el aviso de firma; ventas en copia oculta (`facturada_plan_sales_emails`
+  o la lista de firmas). Sin cambios en el front: Configuración ▸ Plan y el Dashboard ya avisan con ≤ 30 días.
+  Además, en planes por comprobantes, correo al usar el 80 %, 95 % y 100 % del cupo, en el momento de la autorización
+  (Demo: «Usaste todos tus comprobantes de prueba», contratar un plan); uno por umbral y período.
 - 2026-12-08 (Claude): **BMARC vende firmas electrónicas y avisa por correo cuando la firma va a vencer.** Backend
   en core (`api/signature_offer.py`, ver su ESTADO): correo con la marca FacturADA a los 30, 15 y 7 días, cada día de
   los últimos 5 y el día que vence, con los precios y «Quiero renovar mi firma» (WhatsApp de BMARC). Precios en el

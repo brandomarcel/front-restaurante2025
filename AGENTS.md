@@ -293,6 +293,11 @@ Funciones:
 - Configuración ▸ Plan (`pages/company/plan-overview/`, `SubscriptionService` →
   `facturada_core.api.subscriptions.get_subscription_overview`): módulos, vencimiento, programado, historial y
   botón de WhatsApp para pedir la renovación. Solo lectura.
+- Correo de plan por vencer (desde 2026-12-17, solo backend, core `api/subscription_notice.py`, 8:00): 30, 15, 7, 3 y
+  1 días, el día que vence y uno al vencer (hasta 3 días después). Al negocio y sus Administradores; ventas en copia
+  oculta (`facturada_plan_sales_emails` o la lista de firmas). Uno por fecha de fin; renovar los reinicia; no avisa
+  con renovación programada ni sin fecha de fin (Demo). Planes por comprobantes: correo al usar el 80 %, 95 % y 100 % del cupo, en el momento en que se autoriza el
+  comprobante (uno por umbral y período; mes nuevo, renovación o cambio de cupo reinician; Demo: «contrata un plan»).
 
 ## Ventas
 
