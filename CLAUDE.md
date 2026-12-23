@@ -175,7 +175,11 @@ Funciones:
 - Pantalla de cocina en tiempo real vía Socket.IO (`orders-realtime`)
 - Caja: apertura, retiro y cierre (`caja/apertura`, `caja/retiro`, `caja/cierre`,
   `caja/gestion`)
-- División de cuentas (order splits)
+- Retiro de caja (desde 2026-12-23): el cajero elige a dónde va el dinero, obligatorio: «Depósito al banco», «Pago de un
+  gasto», «Retiro del dueño» u «Otro» (`withdrawal_type`; motivo escrito obligatorio en gasto y otro). La contabilidad
+  usa el tipo para elegir la cuenta; los retiros antiguos no tienen tipo.
+- División de cuentas (order splits). Una orden ya cobrada no se divide, y una orden dividida no recibe pagos propios: cada
+  subcuenta se cobra aparte (si no, Caja contaría el dinero dos veces). Lo exige el backend.
 
 ## Usuarios y permisos
 

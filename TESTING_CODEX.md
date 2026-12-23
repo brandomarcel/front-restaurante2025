@@ -103,7 +103,9 @@ Línea base: 19 avisos heredados (18 errores, 1 advertencia). Un cambio no debe 
 
 ### Línea base conocida (2026-11-11, ronda con agentes)
 
-Última ejecución completa (2026-12-03): **660 pruebas, 640 aprobadas y 20 fallidas heredadas** (las mismas «should create»).
+Última ejecución completa (2026-12-23): **704 pruebas, 684 aprobadas y 20 fallidas**, las 20 heredadas de siempre.
+Con autorización del usuario, 4 casos de `retiro-caja.behavior.spec.ts` ahora eligen el destino, que es obligatorio.
+Antes, el 2026-12-03: **660 pruebas, 640 aprobadas y 20 fallidas heredadas** (las mismas «should create»).
 Antes, el 2026-11-20: 649 pruebas, 629 aprobadas y 20 fallidas heredadas.
 Antes, el 2026-11-11: 634 pruebas, 614 aprobadas y 20 fallidas heredadas.
 Se añadieron **34 casos**: HTTP de liquidaciones (8), formulario (7), detalle (3),
@@ -230,6 +232,12 @@ Si agregas o cambias campos de un DocType, corre antes
 
 ### Línea base backend
 
+2026-12-23: Restaurante 95 (17 nuevas, `test_cash_and_split_rules`). El PDF de `test_restaurant_reports` necesita el
+servidor en `:8002` (`host_name` del sitio); sin él da `ConnectionRefusedError`.
+Contabilidad (`facturada_erpnext`, solo en `facturada_erpnext_pilot.localhost`): 143 OK.
+
+2026-12-23: Core 157/158 (falla previa de `test_desk_setup`: exige que todo acceso sea DocType y «Facturas SRI sin
+confirmar» es un Report), Lite 423/423, Restaurante 95/95 y `facturada_erpnext` 143/143 (piloto). API no se corrió.
 2026-11-20: Core 98, Lite 326, Restaurante 78 y API 32, todas OK (534).
 
 Ronda con agentes del 2026-11-11:
@@ -358,11 +366,20 @@ Reporta los resultados tal como salieron: si algo no se ejecutó o falló, dilo.
   nueva reinicia, día sin correr, destinatarios (negocio, perfil, Administradores activos; ventas en bcc), sin
   destinatarios no envía ni marca, mensaje sin costo del proveedor, `get_signature_offer` sin `cost` y con permisos,
   reglas del DocType de precios, `seed_default_prices` idempotente, `run_daily` aislado por perfil.
-- Backend `facturada_core.api.test_subscription_notice` (15 OK, 2026-12-17): umbrales 30/15/7/3/1/0 y vencido (-1 a
+- Backend `facturada_core.facturada_core.doctype.facturada_business.test_facturada_business` (13 OK, 2026-12-17; 7
+  nuevas de RUC repetido): editar una demo con el real del mismo RUC funciona, demo nueva junto al real sí, segundo
+  real no, quitar «demo» con el real existente no (solo con demos sí), real junto a solo demos sí, formato inválido
+  falla también en demo. En la misma corrida `test_demo_environment` 4 OK y `test_onboarding` 2 OK.
+- Backend `facturada_core.api.test_subscription_notice` (33 OK, 2026-12-17; 15 de fecha + 18 de cupo): umbrales 30/15/7/3/1/0 y vencido (-1 a
   -3), secuencia sin repetir, renovar reinicia, día sin correr, no avisa (Suspendido, Cancelado, negocio inactivo, sin
   fecha de fin, renovación programada), Vencido solo con el aviso de vencido, destinatarios (negocio y Administradores;
   `facturada_plan_sales_emails` en bcc o, si falta, la lista de firmas), asuntos y mensaje, `run_daily` aislado. En la
   misma corrida `test_signature_offer` 18 OK y `test_subscriptions` 11 OK.
+  Cupo (`TestQuotaNotice`): umbrales 80/95/100, secuencia sin repetir, saltar umbrales manda el más alto, reinicio
+  por cupo nuevo, inicio a mitad de mes, mes y año nuevos (`patch` de `facturada_core.api.license.nowdate`), Por
+  Tiempo/ilimitado/cupo 0 no avisan, textos Demo y normal, destinatarios, e integración con
+  `consume_authorized_document` (4.º de 5 avisa; si el aviso falla, se autoriza igual y queda `log_error`). También OK:
+  `test_facturada_business_subscription` 6, `test_facturada_license_snapshot` 10, `test_demo_environment` 4.
 - App core completa: 118, solo la falla previa `test_desk_setup.test_setup_is_repeatable_and_preserves_local_additions`.
 - Front: `signature-offer-card.component.spec.ts` 9/9 (elegir vigencia, recomendada por defecto, enlace de WhatsApp con
   vigencia, precio, negocio y RUC; respaldo `whatsapp_url`; jurídica; compacto; error). Suite completa: 669, 649 OK y

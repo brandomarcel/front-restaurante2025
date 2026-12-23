@@ -141,7 +141,7 @@
           <li *ngFor="let row of visibleWithdrawals; trackBy: trackByName" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:flex-nowrap">
             <div class="min-w-0 flex-1 basis-full sm:basis-auto">
               <p class="truncate text-sm font-semibold text-foreground">{{ row.reason || row.motivo || 'Retiro de caja' }}</p>
-              <p class="truncate text-[11px] text-muted-foreground">{{ rowUser(row) }} · {{ rowDate(row) | date:'short' }} · <span class="font-mono">{{ row.name || '—' }} <span *ngIf="row.name?.startsWith('MIG-')" class="text-primary">· Migrado</span></span></p>
+              <p class="truncate text-[11px] text-muted-foreground"><ng-container *ngIf="withdrawalSubtitle(row) as label">{{ label }} · </ng-container>{{ rowUser(row) }} · {{ rowDate(row) | date:'short' }} · <span class="font-mono">{{ row.name || '—' }} <span *ngIf="row.name?.startsWith('MIG-')" class="text-primary">· Migrado</span></span></p>
             </div>
             <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold" [ngClass]="statusClass(row)">{{ rowStatus(row) }}</span>
             <p class="w-24 shrink-0 text-right text-sm font-bold text-danger-700">−{{ rowAmount(row) | currency }}</p>

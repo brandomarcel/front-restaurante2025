@@ -1,6 +1,6 @@
 # Estado del proyecto Facturada
 
-Última actualización: 2026-12-17.
+Última actualización: 2026-12-23.
 
 ## Objetivo Actual
 
@@ -9,6 +9,21 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 
 ## Últimos Cambios (Hecho)
 
+- 2026-12-23 (Claude): **retiro de caja con destino obligatorio** (`pages/retiro-caja`, `core/utils/cash-withdrawal-types.ts`):
+  «Depósito al banco», «Pago de un gasto», «Retiro del dueño» u «Otro»; motivo escrito obligatorio en gasto y otro. Se
+  ve también en Gestión de cajas. **Una orden ya cobrada no se puede dividir** (Caja la contaba dos veces). En la
+  contabilidad: retiros, faltantes y sobrantes generan su asiento e informe «Ventas cobradas sin factura» (ver
+  `ESTADO.md` de `facturada_erpnext`). `tsc` y lint OK (19 heredados). Specs nuevos: 30 casos. Con el
+  visto bueno del usuario, 4 casos antiguos de `retiro-caja.behavior.spec.ts` ya eligen destino: carpeta `retiro-caja`
+  24/25 (la restante, «should create», es heredada). **Recorrido en
+  el navegador OK** (Chromium, 1280 px, piloto :8004): terminal nueva, apertura $100, un retiro de cada tipo, cierre con
+  faltante de $3 y Gestión de cajas. Corregido tras verlo: separación
+  bajo la barra Abrir/Retiros/Cerrar (`app-caja-nav` con `block`), fecha del cierre como `23/12/2026 14:04`, Motivo y
+  Nota a todo el ancho y, en celular, la tarjeta «Efectivo que debería haber en caja» completa. **Celular revisado**
+  (375 px): turno completo sin nada fuera de pantalla. Venta en efectivo dentro
+  del turno OK (la transferencia no suma al efectivo) y orden cobrada sin poder dividirse, en pantalla y en el backend.
+  Build de producción OK (2,57 MB). Publicar el backend de
+  Restaurante (con `migrate`) antes o junto con el front: sin el campo nuevo, el destino no se guarda.
 - 2026-12-17 (Claude): **correo de plan por vencer** (solo backend, core `api/subscription_notice.py`, ver su ESTADO):
   a los 30, 15, 7, 3 y 1 días, el día que vence y uno al vencer, con plan, módulos, cupo usado y «Quiero renovar mi
   plan» (WhatsApp). Mismos destinatarios que el aviso de firma; ventas en copia oculta (`facturada_plan_sales_emails`

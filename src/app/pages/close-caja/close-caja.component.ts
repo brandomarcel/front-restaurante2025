@@ -64,6 +64,11 @@ export class CloseCajaComponent implements OnInit {
     this.getDatosCierre();
   }
 
+  /** Fecha del último cierre; Frappe la manda con espacio y no todos los navegadores la leen así. */
+  get closedAt(): string {
+    return String(this.lastClose?.closed_at || this.lastClose?.fecha_cierre || '').replace(' ', 'T');
+  }
+
   get navState(): CajaTurnState {
     if (this.loadingData) return 'loading';
     return this.sinApertura ? 'closed' : 'open';

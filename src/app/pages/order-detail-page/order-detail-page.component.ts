@@ -423,6 +423,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       && this.canCreateSplit
       && !this.isCancelled
       && !this.isLocked
+      && !this.itemsLockedByPayment
       && this.splitItemsSource.some((item: any) => this.safeNumber(item?.remaining_qty ?? item?.qty ?? item?.quantity, 0) > 0);
   }
 

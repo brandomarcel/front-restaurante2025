@@ -17,6 +17,8 @@ export type CajaTurnState = 'loading' | 'open' | 'closed' | 'unknown';
   selector: 'app-caja-nav',
   standalone: true,
   imports: [CommonModule, RouterModule],
+  // Sin `block`, el elemento queda en línea y el `space-y` de cada pantalla no lo separa del contenido.
+  host: { class: 'block' },
   template: `
     <nav aria-label="Secciones de caja" class="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-sm">
       <a *ngFor="let step of steps; let i = index" [routerLink]="step.route" [attr.aria-current]="step.id === active ? 'page' : null"

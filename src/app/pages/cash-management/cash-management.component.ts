@@ -6,6 +6,7 @@ import { AlertService } from 'src/app/core/services/alert.service';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
 import { CajasService } from 'src/app/services/cajas.service';
 import { CajaNavComponent } from 'src/app/shared/components/caja-nav/caja-nav.component';
+import { cashWithdrawalSubtitle } from 'src/app/core/utils/cash-withdrawal-types';
 import { cashDifferenceKind, cashNumber, isClosedCashStatus, isForbidden, normalizeCashStatus } from 'src/app/core/utils/cash-register';
 
 type CashTab = 'openings' | 'withdrawals' | 'closings';
@@ -149,6 +150,8 @@ export class CashManagementComponent implements OnInit, OnDestroy {
   get visibleOpenings(): any[] {
     return this.applyFilters(this.openings);
   }
+
+  readonly withdrawalSubtitle = cashWithdrawalSubtitle;
 
   get visibleWithdrawals(): any[] {
     return this.applyFilters(this.withdrawals);

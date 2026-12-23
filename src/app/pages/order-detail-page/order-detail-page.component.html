@@ -297,6 +297,7 @@
               <button type="button" class="btn-outline mt-3 w-full" (click)="openSplitDialog()" [disabled]="splitSubmitting || !canOpenSplit">
                 {{ hasSplits ? '+ Nueva subcuenta' : 'Dividir cuenta' }}
               </button>
+              <p *ngIf="itemsLockedByPayment" class="mt-1.5 text-center text-xs text-muted-foreground">La orden ya está cobrada: no se puede dividir.</p>
             </div>
           </section>
         </aside>

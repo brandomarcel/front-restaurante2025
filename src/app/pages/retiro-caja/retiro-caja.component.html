@@ -39,14 +39,15 @@
       </div>
 
       <div>
-        <label class="mb-1 block text-xs font-semibold text-foreground/80" for="motivo">¿Para qué?</label>
-        <div class="mb-2 flex flex-wrap gap-1.5" aria-label="Motivos frecuentes">
-          <button *ngFor="let reason of quickReasons" type="button" class="rounded-full border px-2.5 py-1 text-[11px] font-semibold transition"
-            [ngClass]="retiro.motivo === reason ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted'"
-            (click)="setReason(reason)" [disabled]="saving">{{ reason }}</button>
+        <p id="tipo-retiro" class="mb-1 text-xs font-semibold text-foreground/80">¿A dónde va el dinero?</p>
+        <div class="mb-3 grid grid-cols-2 gap-2" role="group" aria-labelledby="tipo-retiro">
+          <button *ngFor="let type of withdrawalTypes" type="button" class="rounded-lg border px-3 py-2.5 text-xs font-semibold transition"
+            [ngClass]="retiro.tipo === type.value ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-muted'"
+            [attr.aria-pressed]="retiro.tipo === type.value" (click)="setType(type.value)" [disabled]="saving">{{ type.label }}</button>
         </div>
-        <input id="motivo" name="motivo" [(ngModel)]="retiro.motivo" class="input" autocomplete="off"
-          placeholder="Escribe el motivo o elige uno de arriba" [disabled]="saving" />
+        <label class="mb-1 block text-xs font-semibold text-foreground/80" for="motivo">{{ selectedType && !selectedType.needsReason ? 'Detalle (opcional)' : 'Motivo' }}</label>
+        <input id="motivo" name="motivo" [(ngModel)]="retiro.motivo" class="input !w-full" autocomplete="off"
+          [placeholder]="selectedType?.hint || 'Elige primero a dónde va el dinero'" [disabled]="saving" />
       </div>
 
       <button type="submit" class="btn btn-primary w-full !py-3 !text-sm" [disabled]="!canSubmit">
@@ -82,7 +83,7 @@
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-semibold text-foreground">{{ r.reason || r.motivo || 'Retiro de caja' }}</p>
             <p class="truncate text-[11px] text-muted-foreground">
-              {{ (r.posted_at || r.fecha_hora || r.creation) | date:'short' }}<ng-container *ngIf="r.user || r.usuario"> · {{ r.user || r.usuario }}</ng-container>
+              {{ (r.posted_at || r.fecha_hora || r.creation) | date:'short' }}<ng-container *ngIf="typeSubtitle(r) as label"> · {{ label }}</ng-container><ng-container *ngIf="r.user || r.usuario"> · {{ r.user || r.usuario }}</ng-container>
             </p>
           </div>
           <span *ngIf="r.status || r.estado" class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{{ r.status || r.estado }}</span>

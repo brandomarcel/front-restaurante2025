@@ -157,8 +157,9 @@ Funciones:
 - Mesas y órdenes (`tables`, `orders`, `pos` con variantes Mesero/Cajero)
 - Pantalla de cocina en tiempo real vía Socket.IO (`orders-realtime`)
 - Caja: apertura, retiro y cierre (`caja/apertura`, `caja/retiro`, `caja/cierre`,
-  `caja/gestion`)
-- División de cuentas (order splits)
+  `caja/gestion`). El retiro exige elegir a dónde va el dinero (`withdrawal_type`: Deposito, Gasto, Propietario, Otro;
+  `core/utils/cash-withdrawal-types.ts`); el motivo escrito es obligatorio en gasto y otro.
+- División de cuentas (order splits): no se divide una orden ya cobrada ni se guarda un pago en una orden dividida
 
 ## Usuarios y permisos
 

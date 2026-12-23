@@ -50,6 +50,7 @@ describe('Caja — retiros', () => {
 
   it('exige monto y motivo', () => {
     setup();
+    component.setType('Gasto');
     component.retiro.monto = 5;
     expect(component.canSubmit).toBeFalse();
     component.retiro.motivo = 'Compra de pan';
@@ -58,17 +59,19 @@ describe('Caja — retiros', () => {
 
   it('registra el retiro contra la apertura activa y limpia el formulario', async () => {
     setup();
+    component.setType('Gasto');
     component.retiro.monto = 12.5;
     component.retiro.motivo = '  Compra de pan ';
     component.registrarRetiro();
     await fixture.whenStable();
-    expect(cajas.create_retiro_de_caja).toHaveBeenCalledWith({ cash_opening: 'AP-1', amount: 12.5, reason: 'Compra de pan' });
+    expect(cajas.create_retiro_de_caja).toHaveBeenCalledWith({ cash_opening: 'AP-1', amount: 12.5, reason: 'Compra de pan', withdrawal_type: 'Gasto' });
     expect(component.retiro.monto).toBe(0);
     expect(component.retiro.motivo).toBe('');
   });
 
   it('sin caja abierta no permite retirar', () => {
     setup({ name: 'AP-1', status: 'Cerrada' });
+    component.setType('Gasto');
     component.retiro.monto = 5;
     component.retiro.motivo = 'x';
     expect(component.cajaActiva).toBeFalse();
@@ -79,6 +82,7 @@ describe('Caja — retiros', () => {
     setup();
     const alert = TestBed.inject(AlertService) as any;
     alert.confirm = () => Promise.resolve({ isConfirmed: false });
+    component.setType('Gasto');
     component.retiro.monto = 3;
     component.retiro.motivo = 'x';
     component.registrarRetiro();

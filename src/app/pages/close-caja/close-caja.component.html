@@ -15,7 +15,7 @@
           <div><dt class="text-success-800/70">Estado</dt><dd class="font-bold">{{ lastClose.status || lastClose.estado || 'Cerrada' }}</dd></div>
           <div><dt class="text-success-800/70">Efectivo contado</dt><dd class="font-bold">{{ (lastClose.efectivo_real ?? lastClose.cash_counted ?? 0) | currency }}</dd></div>
           <div><dt class="text-success-800/70">Diferencia</dt><dd class="font-bold">{{ (lastClose.diferencia ?? lastClose.difference ?? 0) | currency }}</dd></div>
-          <div><dt class="text-success-800/70">Fecha</dt><dd class="font-bold">{{ lastClose.closed_at || lastClose.fecha_cierre || '—' }}</dd></div>
+          <div><dt class="text-success-800/70">Fecha</dt><dd class="font-bold">{{ closedAt ? (closedAt | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
         </dl>
         <a routerLink="/caja/apertura" class="btn btn-outline mt-3 !bg-card !text-xs">Abrir un nuevo turno</a>
       </div>

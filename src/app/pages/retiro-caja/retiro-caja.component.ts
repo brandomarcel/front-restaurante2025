@@ -11,6 +11,9 @@ import { CajaNavComponent, CajaTurnState } from 'src/app/shared/components/caja-
 import {
   cashNullableNumber, cashNumber, cashOpeningName, currentSessionEmail, isClosedCashStatus, isForbidden, readCashBackendMessage
 } from 'src/app/core/utils/cash-register';
+import {
+  CASH_WITHDRAWAL_TYPES, CashWithdrawalType, CashWithdrawalTypeOption, cashWithdrawalSubtitle, cashWithdrawalType
+} from 'src/app/core/utils/cash-withdrawal-types';
 
 @Component({
   selector: 'app-retiro-caja',
@@ -21,6 +24,7 @@ import {
 export class RetiroCajaComponent implements OnInit {
   retiro = {
     usuario: '',
+    tipo: '' as CashWithdrawalType | '',
     motivo: '',
     monto: 0,
     fecha_hora: '',
@@ -37,8 +41,8 @@ export class RetiroCajaComponent implements OnInit {
   loadingWithdrawals = false;
   saving = false;
   error = '';
-  /** Motivos frecuentes: un toque llena el campo, que sigue siendo editable. */
-  readonly quickReasons = ['Compra de insumos', 'Pago a proveedor', 'Depósito al banco', 'Gastos varios'];
+  readonly withdrawalTypes = CASH_WITHDRAWAL_TYPES;
+  readonly typeSubtitle = cashWithdrawalSubtitle;
 
   retiros: any[] = [];
   totalRetiros = 0;
@@ -130,8 +134,19 @@ export class RetiroCajaComponent implements OnInit {
     return this.efectivoSistema > 0 && this.amountValue > this.efectivoSistema;
   }
 
-  setReason(reason: string): void {
-    this.retiro.motivo = reason;
+  get selectedType(): CashWithdrawalTypeOption | null {
+    return cashWithdrawalType(this.retiro.tipo);
+  }
+
+  setType(type: CashWithdrawalType): void {
+    this.retiro.tipo = type;
+  }
+
+  /** Motivo que se guarda: lo escrito o, si el tipo ya lo explica, su nombre. */
+  private get reasonToSave(): string {
+    const written = String(this.retiro.motivo || '').trim();
+    if (written) return written;
+    return this.selectedType && !this.selectedType.needsReason ? this.selectedType.label : '';
   }
 
   /**
@@ -146,12 +161,15 @@ export class RetiroCajaComponent implements OnInit {
     const data = {
       cash_opening: this.retiro.relacionado_a,
       amount: Number(this.retiro.monto),
-      reason: String(this.retiro.motivo || '').trim()
+      withdrawal_type: this.retiro.tipo,
+      reason: this.reasonToSave
     };
+    const typeLabel = this.selectedType?.label ?? '';
+    const description = data.reason === typeLabel ? typeLabel : `${typeLabel}: ${data.reason}`;
 
     this.saving = true;
     this.alertService.confirm(
-      `Retirar ${data.amount.toFixed(2)} por "${data.reason}". Un retiro registrado no se puede eliminar.`,
+      `Retirar ${data.amount.toFixed(2)} por "${description}". Un retiro registrado no se puede eliminar.`,
       'Confirmar retiro'
     ).then((result) => {
       if (!result.isConfirmed) {
@@ -163,6 +181,7 @@ export class RetiroCajaComponent implements OnInit {
       ).subscribe({
         next: () => {
           this.alertService.success('Retiro registrado correctamente');
+          this.retiro.tipo = '';
           this.retiro.motivo = '';
           this.retiro.monto = 0;
           this.verificarCajaAbierta();
@@ -215,7 +234,8 @@ export class RetiroCajaComponent implements OnInit {
       && !this.loadingWithdrawals
       && !this.saving
       && Number(this.retiro.monto) > 0
-      && String(this.retiro.motivo || '').trim().length > 0;
+      && !!this.selectedType
+      && this.reasonToSave.length > 0;
   }
 
   private openingName(opening: any): string {
