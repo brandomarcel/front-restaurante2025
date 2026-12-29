@@ -237,7 +237,7 @@ servidor en `:8002` (`host_name` del sitio); sin él da `ConnectionRefusedError`
 Contabilidad (`facturada_erpnext`, solo en `facturada_erpnext_pilot.localhost`): 143 OK.
 
 2026-12-23: Core 157/158 (falla previa de `test_desk_setup`: exige que todo acceso sea DocType y «Facturas SRI sin
-confirmar» es un Report), Lite 423/423, Restaurante 95/95 y `facturada_erpnext` 143/143 (piloto). API no se corrió.
+confirmar» es un Report), Lite 430/430 (7 nuevas, `test_invoice_indexes`: requiere `migrate`), Restaurante 95/95 y `facturada_erpnext` 143/143 (piloto). API no se corrió.
 2026-11-20: Core 98, Lite 326, Restaurante 78 y API 32, todas OK (534).
 
 Ronda con agentes del 2026-11-11:
