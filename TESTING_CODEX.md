@@ -234,7 +234,8 @@ Si agregas o cambias campos de un DocType, corre antes
 
 2026-12-23: Restaurante 95 (17 nuevas, `test_cash_and_split_rules`). El PDF de `test_restaurant_reports` necesita el
 servidor en `:8002` (`host_name` del sitio); sin él da `ConnectionRefusedError`.
-Contabilidad (`facturada_erpnext`, solo en `facturada_erpnext_pilot.localhost`): 143 OK.
+Contabilidad (`facturada_erpnext`, solo en `facturada_erpnext_pilot.localhost`), 2026-12-29: 170 OK (27 nuevas,
+`test_accountant_access`, unos 2 minutos).
 
 2026-12-23: Core 157/158 (falla previa de `test_desk_setup`: exige que todo acceso sea DocType y «Facturas SRI sin
 confirmar» es un Report), Lite 430/430 (7 nuevas, `test_invoice_indexes`: requiere `migrate`), Restaurante 95/95 y `facturada_erpnext` 143/143 (piloto). API no se corrió.

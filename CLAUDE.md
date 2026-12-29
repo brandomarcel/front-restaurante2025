@@ -597,7 +597,8 @@ recordado por dominio en `localStorage`); `frappeSiteNamespace` queda de respald
   `facturada_core`, `facturada_lite`, `facturada_restaurante`, `facturada_api`,
   `facturada_platform` (legacy). Contabilidad ERPNext: `facturada_erpnext` es el paquete por cliente
   (un sitio Frappe por cliente, piloto `facturada_erpnext_pilot.localhost:8004`; empezar por su
-  `docs/ARRANQUE_CONTABILIDAD.md`); `facturada_erpnext_lab` es el laboratorio experimental, solo de
+  `docs/ARRANQUE_CONTABILIDAD.md`; el contador tiene en el Desk una lista cerrada de permisos,
+  `accountant_access.py`); `facturada_erpnext_lab` es el laboratorio experimental, solo de
   referencia y nunca se instala en clientes. Leerlas solo si la tarea las toca.
 - **IGNORAR:** `restaurante_app` (antiguo) y `/home/frappe/front-gym` / `gym_management`
   (otra app distinta; solo interactúa con Lite vía recibos y fuentes protegidas).

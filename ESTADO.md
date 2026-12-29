@@ -9,6 +9,9 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 
 ## Últimos Cambios (Hecho)
 
+- 2026-12-29 (Claude): **Desk del contador limitado a lo suyo** (`facturada_erpnext`, sin cambios en el front). Ya no crea
+  ni edita compañías ni ve lo que no usa; solo el espacio FacturADA Contabilidad. Instalado en el piloto, sin publicar.
+  Detalle en el `ESTADO.md` y `docs/USO_DESK.md` de esa app.
 - 2026-12-23 (Claude): **retiro de caja con destino obligatorio** (`pages/retiro-caja`, `core/utils/cash-withdrawal-types.ts`):
   «Depósito al banco», «Pago de un gasto», «Retiro del dueño» u «Otro»; motivo escrito obligatorio en gasto y otro. Se
   ve también en Gestión de cajas. **Una orden ya cobrada no se puede dividir** (Caja la contaba dos veces). En la
