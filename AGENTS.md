@@ -159,7 +159,9 @@ Funciones:
 - Caja: apertura, retiro y cierre (`caja/apertura`, `caja/retiro`, `caja/cierre`,
   `caja/gestion`). El retiro exige elegir a dónde va el dinero (`withdrawal_type`: Deposito, Gasto, Propietario, Otro;
   `core/utils/cash-withdrawal-types.ts`); el motivo escrito es obligatorio en gasto y otro.
-- División de cuentas (order splits): no se divide una orden ya cobrada ni se guarda un pago en una orden dividida
+- División de cuentas (order splits): no se divide una orden ya cobrada ni se guarda un pago en una orden dividida.
+  El dinero de una subcuenta cuenta en la caja de quien la cobra (la factura), no de quien dividió la cuenta. Al «Cobrar» una subcuenta se
+  confirma o cambia cómo paga (`components/split-charge`): lo elegido al dividir, a menudo por el mesero, solo llega marcado.
 
 ## Usuarios y permisos
 
@@ -195,6 +197,18 @@ Funciones:
 - Variantes (u «opciones» en restaurante) solo con POS o Inventario: un negocio que solo factura crea el
   producto directo, sin el paso «Simple / Con variantes» ni el botón «Variantes». Un producto que ya tiene
   variantes conserva el botón. Es orientativo; el backend no lo restringe.
+- Cancelar una orden o anular una nota POS devuelve el inventario con una **Entrada** nueva (la Salida queda en el
+  historial), aunque el producto se haya vendido después o ya esté inactivo. Cobrar dos veces una nota no descuenta dos veces.
+- POS y Facturar cargan el catálogo completo (`ProductsService.getAll` sin `limit` lee todas las páginas de 500).
+- El stock en pantalla de los POS (restaurante y genérico) y de Facturar se actualiza en vivo en cualquier negocio con
+  Inventario: tras cada movimiento (venta, anulación, entrada, ajuste; de esta caja o de otra) el backend avisa el saldo
+  nuevo (`facturada_stock:business:<negocio>`, Lite `api/stock_events.py`) y se cambia en pantalla sin releer el catálogo
+  (`pages/pos/services/stock-refresh.service.ts`, `shared/utils/live-stock.utils.ts`). Relee solo si cambió un insumo de
+  un plato, un producto que no está en la lista o más de 50 a la vez; y, de respaldo, al reconectar, al volver a la
+  pestaña o al cobrar con datos de más de 1 minuto, y cuando el backend rechaza la venta. Solo cuenta la bodega activa.
+- Una línea ya guardada a precio 0 (obsequio) conserva el 0 en la nota de venta, su factura y su nota de crédito, aunque
+  después el producto reciba precio. Solo una línea nueva toma el precio del producto.
+- El escáner no agrega insumos y limita los platos por sus porciones (`get_producto_by_barcode.can_sell`).
 
 ### Insumos y recetas (solo restaurante)
 
@@ -205,7 +219,9 @@ Funciones:
 - Pantallas: pestañas **Insumos** y **Recetas** de Inventario (no van en el menú lateral; `/dashboard/inventory/ingredients` y
   `/recipes`, `pages/kitchen-supplies/`). El formulario de producto no crea insumos ni recetas.
 - Requieren las funciones `restaurant` e `inventory`; el backend lo exige.
-- El POS muestra las porciones que alcanzan (estimación) y el backend decide al crear la orden.
+- El POS muestra las porciones que alcanzan (estimación) y el backend decide al crear la orden. Al llegar al tope dice el
+  motivo: «Solo alcanza para 3 porciones de X y ya llevas 3». Dos platos que comparten un insumo no se suman en pantalla
+  (el backend sí rechaza).
 - Lenguaje según el negocio: restaurante dice «opciones» y propone «Sabor»; comercio dice
   "variantes" y propone Color/Talla. Un restaurante en inventario Simple no ve bodegas.
 
@@ -227,11 +243,11 @@ Funciones:
   (lote `addition_batch`), cocina los ve «Agregado», comanda adicional solo del último lote.
 - El detalle de la orden no edita productos (sin buscador, cantidades, precio ni quitar): sumar es «+ Agregar
   productos», quitar es «Anular…». `update_order_for_invoice` no pasa por cocina ni stock; el detalle solo lo usa para
-  cliente y pago y le reenvía los ítems sin cambios. «Iniciar preparación»/«Marcar lista» usan `update_kitchen_order_status`.
+  cliente y pago y le reenvía los ítems sin cambios. «Empezar a preparar»/«Marcar listo» usan `update_kitchen_order_status`.
 
 ## Sin cocina y «Mis órdenes»
 
-- Sin `kitchen` no se ofrece «Enviar a cocina»/«Iniciar preparación». El mesero puro ve solo sus órdenes de hoy en
+- Sin `kitchen` no se ofrece «Enviar a cocina»/«Empezar a preparar». El mesero puro ve solo sus órdenes de hoy en
   «Órdenes» (`get_all_orders(mine=1)`, filtro de pantalla, no de seguridad).
 
 ## Pedidos sin mesa
@@ -242,6 +258,14 @@ Funciones:
 
 - «Cerrar manualmente…» (detalle de la orden; permiso `restaurant.orders.force_close`, Administrador y
   Gerente): motivo obligatorio, mesa libre, sin factura ni stock; no cobrada = no cuenta como venta.
+
+## Cancelar una orden y orden cobrada
+
+- `CancelOrderDialogComponent` + `OrdersService.cancelOrder` → `set_order_status` (`Cancelada`, `reason`, `comment`). Con
+  pago guardado exige `restaurant.orders.cancel_paid` (Administrador y Gerente) y motivo; facturada, o con subcuenta
+  facturada, no se cancela. `setOrderStatus` del detalle ya no acepta `Cancelada`: no volver a cancelar sin el diálogo.
+- Orden cobrada: la tarjeta de cobro muestra los pagos guardados; el selector solo sale con «Corregir forma de pago».
+- Cobrar, corregir un pago o crear una orden con el pago incluido exige `billing.create` también en el backend.
 
 ## Anular un producto ya enviado
 

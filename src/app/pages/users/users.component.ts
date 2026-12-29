@@ -61,7 +61,8 @@ export class UsersComponent implements OnInit, DoCheck {
       new_password: [''],
       business_role: ['', Validators.required],
       status: ['Activo', Validators.required],
-      is_default: [false]
+      is_default: [false],
+      orders_need_confirmation: [false]
     });
     this.loadForActiveBusiness();
   }
@@ -211,6 +212,15 @@ export class UsersComponent implements OnInit, DoCheck {
     return String(match?.['description'] || match?.['descripcion'] || '');
   }
 
+  /** «Sus pedidos los confirma Caja» solo tiene sentido para quien toma pedidos sin cobrar. */
+  get isWaiterRoleSelected(): boolean {
+    return this.normalized(this.form?.value?.business_role) === 'MESERO';
+  }
+
+  needsConfirmation(user: FacturadaBusinessUser): boolean {
+    return this.toBoolean(user.orders_need_confirmation);
+  }
+
   get selectedRolePermissions(): string[] {
     const selected = this.roles.find((role) => this.roleValue(role) === this.form?.value?.business_role);
     const permissions = selected?.permissions ?? selected?.['permission_list'] ?? [];
@@ -308,7 +318,7 @@ export class UsersComponent implements OnInit, DoCheck {
     this.selectedFrappeUser = null;
     this.submitted = false;
     this.showPassword = false;
-    this.form.reset({ user: '', first_name: '', last_name: '', new_password: '', business_role: this.assignableRoles[0] ? this.roleValue(this.assignableRoles[0]) : '', status: 'Activo', is_default: false });
+    this.form.reset({ user: '', first_name: '', last_name: '', new_password: '', business_role: this.assignableRoles[0] ? this.roleValue(this.assignableRoles[0]) : '', status: 'Activo', is_default: false, orders_need_confirmation: false });
     this.frappeUsers = [];
     this.mostrarModal = true;
   }
@@ -325,7 +335,8 @@ export class UsersComponent implements OnInit, DoCheck {
       new_password: '',
       business_role: this.roleName(user),
       status: this.isActive(user) ? 'Activo' : 'Inactivo',
-      is_default: this.toBoolean(user.is_default)
+      is_default: this.toBoolean(user.is_default),
+      orders_need_confirmation: this.toBoolean(user.orders_need_confirmation)
     });
     this.frappeUsers = [];
     this.form.get('user')?.disable();
@@ -339,7 +350,7 @@ export class UsersComponent implements OnInit, DoCheck {
     this.selectedUser = null;
     this.selectedFrappeUser = null;
     this.form.get('user')?.enable();
-    this.form.reset({ user: '', first_name: '', last_name: '', new_password: '', business_role: '', status: 'Activo', is_default: false });
+    this.form.reset({ user: '', first_name: '', last_name: '', new_password: '', business_role: '', status: 'Activo', is_default: false, orders_need_confirmation: false });
     this.frappeUsers = [];
   }
 
@@ -414,6 +425,10 @@ export class UsersComponent implements OnInit, DoCheck {
       return;
     }
 
+    // Solo se envía para Mesero; el backend la borra en cualquier otro rol.
+    const confirmation: { orders_need_confirmation?: 0 | 1 } = this.isWaiterRoleSelected
+      ? { orders_need_confirmation: value.orders_need_confirmation ? 1 : 0 }
+      : {};
     this.saving = true;
     const request$ = this.selectedUser
       ? this.usersService.saveBusinessUser({
@@ -422,7 +437,8 @@ export class UsersComponent implements OnInit, DoCheck {
           user,
           business_role: role,
           status: value.status === 'Inactivo' ? 'Inactivo' : 'Activo',
-          is_default: value.is_default ? 1 : 0
+          is_default: value.is_default ? 1 : 0,
+          ...confirmation
         })
       : this.selectedFrappeUser
       ? this.usersService.saveBusinessUser({
@@ -430,7 +446,8 @@ export class UsersComponent implements OnInit, DoCheck {
           user,
           business_role: role,
           status: value.status === 'Inactivo' ? 'Inactivo' : 'Activo',
-          is_default: value.is_default ? 1 : 0
+          is_default: value.is_default ? 1 : 0,
+          ...confirmation
         })
       : this.usersService.createFrappeUser({
           business: this.activeBusinessId,
@@ -439,6 +456,7 @@ export class UsersComponent implements OnInit, DoCheck {
           last_name: String(value.last_name).trim(),
           business_role: role,
           is_default: value.is_default ? 1 : 0,
+          ...confirmation,
           new_password: String(value.new_password),
           send_welcome_email: 0
         });

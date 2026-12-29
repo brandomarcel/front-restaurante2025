@@ -10,27 +10,27 @@
 
 /* Estado de la conexión en vivo, bajo el título */
 .connection {
-  @apply mt-0.5 flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300;
+  @apply mt-0.5 flex items-center gap-1.5 text-sm text-success-700;
 }
 
 .connection.is-off {
-  @apply text-amber-700 dark:text-amber-300;
+  @apply text-warning-700;
 }
 
 .sound-hint {
   @apply flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold;
-  @apply bg-amber-500/15 text-amber-900 dark:text-amber-200;
+  @apply bg-warning-500/15 text-warning-900;
 }
 
 .live-dot {
-  @apply relative inline-flex h-2 w-2 rounded-full bg-emerald-500;
+  @apply relative inline-flex h-2 w-2 rounded-full bg-success-500;
 }
 .live-dot::after {
   content: '';
-  @apply absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-60;
+  @apply absolute inset-0 animate-ping rounded-full bg-success-500 opacity-60;
 }
 .live-dot.is-off {
-  @apply bg-amber-500;
+  @apply bg-warning-500;
 }
 .live-dot.is-off::after {
   @apply hidden;
@@ -56,20 +56,12 @@
   @apply bg-primary/10 text-primary;
 }
 
-.dot {
-  @apply inline-block h-2 w-2 shrink-0 rounded-full;
-}
-
-.dot-NEW { @apply bg-sky-500; }
-.dot-PREP { @apply bg-amber-500; }
-.dot-READY { @apply bg-emerald-500; }
-
 .tool-btn {
   @apply inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-bold text-foreground/80 transition hover:bg-muted;
 }
 
 .tool-btn.is-urgent {
-  @apply border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300;
+  @apply border-danger-500/40 bg-danger-500/10 text-danger-700;
 }
 
 .search {
@@ -84,13 +76,53 @@
   @apply pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm leading-none text-muted-foreground;
 }
 
-/* Columnas del KDS */
-.kds-column.is-NEW   { --stage: var(--color-sky-500, #0ea5e9); }
-.kds-column.is-PREP  { --stage: var(--color-amber-500, #f59e0b); }
-.kds-column.is-READY { --stage: var(--color-emerald-500, #10b981); }
+/* Un color por etapa, el mismo en Cocina y en Caja; el rojo queda solo para lo demorado */
+.is-NEW { --stage: var(--primary); }
+.is-CONFIRM, .is-PREP { --stage: var(--warning-500); }
+.is-READY { --stage: var(--success-600); }
+.is-SERVED, .is-CLOSED, .is-CANCELLED, .is-DONE { --stage: var(--border); }
 
+/* Caja: un bloque por etapa */
+.group {
+  @apply pt-2;
+}
+
+.group-head {
+  @apply flex items-center gap-2.5 pb-2 font-bold text-foreground;
+  border-bottom: 3px solid var(--stage);
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.group-toggle {
+  @apply ml-auto rounded-lg px-3 py-1 font-semibold text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary;
+  font-size: 0.875rem;
+}
+
+/* Celular: la etapa que se está viendo */
+.stage-tabs {
+  @apply grid grid-cols-3 gap-1.5 lg:hidden;
+}
+
+.stage-tab {
+  @apply rounded-xl border border-border bg-background px-1 py-2 text-center leading-tight font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary;
+  border-bottom-width: 4px;
+  font-size: 0.8125rem;
+}
+
+.stage-tab strong {
+  @apply block font-bold tabular-nums;
+  font-size: 1.375rem;
+}
+
+.stage-tab.is-active {
+  @apply text-foreground;
+  border-color: var(--stage);
+}
+
+/* Cocina: columnas */
 .kds-column {
-  @apply flex min-h-80 flex-col overflow-hidden rounded-2xl border border-border bg-muted/30 lg:h-[calc(100dvh-210px)];
+  @apply flex min-h-80 flex-col overflow-hidden rounded-xl bg-muted/60 lg:h-[calc(100dvh-225px)];
 }
 
 .kds-fullscreen .kds-column {
@@ -98,14 +130,28 @@
 }
 
 .kds-column-head {
-  @apply flex items-center justify-between px-3 py-2.5 text-foreground;
-  border-top: 4px solid var(--stage);
-  background: color-mix(in oklab, var(--stage) 10%, var(--color-card));
+  @apply flex shrink-0 items-center justify-between gap-2.5 px-4 py-3 text-foreground;
+  border-bottom: 3px solid var(--stage);
+}
+
+/* Aquí y no con utilidades: este CSS gana a `max-lg:hidden` y se verían las tres columnas a la vez */
+@media (width < 64rem) {
+  .kds-column.is-other-stage,
+  .kds-column-head.has-tab {
+    display: none;
+  }
+}
+
+.kds-column-title {
+  @apply min-w-0 flex-1 font-bold;
+  font-size: 1.1875rem;
+  line-height: 1.2;
 }
 
 .kds-column-count {
-  @apply grid h-8 min-w-8 place-items-center rounded-full px-2 text-sm font-black text-white tabular-nums;
-  background: var(--stage);
+  @apply font-bold tabular-nums;
+  font-size: 1.625rem;
+  line-height: 1;
 }
 
 .kds-column-body {

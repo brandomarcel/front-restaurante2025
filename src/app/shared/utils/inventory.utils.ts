@@ -139,6 +139,23 @@ export function canUseInventoryQuantity(product: Partial<Product> | null | undef
   return toInventoryNumber(quantity, 0) <= getAvailableStock(product);
 }
 
+/** Por qué no se puede sumar una unidad más de este producto; `inCart` es lo que ya va en la venta. */
+export function stockLimitMessage(product: Partial<Product> | null | undefined, inCart = 0): string {
+  const item: any = product || {};
+  const name = item.nombre || item.name || 'Producto';
+  if (toInventoryBool(item.is_ingredient)) return `${name} es un insumo de cocina y no se vende.`;
+
+  const portions = recipePortions(product);
+  if (portions !== null) {
+    if (portions <= 0) return `${name} está agotado: no alcanzan los insumos de su receta.`;
+    const left = portions === 1 ? 'Solo alcanza para 1 porción' : `Solo alcanza para ${portions} porciones`;
+    return inCart > 0 ? `${left} de ${name} y ya llevas ${inCart}.` : `${left} de ${name}.`;
+  }
+  if (!canSellProduct(product)) return `${name} está agotado y no se puede agregar.`;
+  if (!hasInventoryControl(product)) return `${name} no se puede agregar.`;
+  return `Stock insuficiente para ${name}. Disponible: ${getAvailableStock(product)} ${getInventoryUnit(product)}. En venta: ${inCart}.`;
+}
+
 export function getInventoryUnit(product: Partial<Product> | null | undefined): string {
   const item: any = product || {};
   return String(item.unidad_inventario || item.unidad || item.inventory_unit || item.stock_uom || '').trim() || 'und';

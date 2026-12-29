@@ -22,7 +22,8 @@
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="truncate text-2xl font-black tracking-tight text-foreground">{{ orderHeadline }}</h1>
                 <!-- Cocina y cuenta por separado: una orden puede estar cobrada y seguir en cocina -->
-                <span *ngIf="!kitchenSummary" class="status-chip" [ngClass]="orderStatusClass">{{ orderStatusLabel }}</span>
+                <span *ngIf="unconfirmedCount" class="status-chip tone-warn border-transparent">{{ isWaitingConfirmation ? 'Por confirmar' : unconfirmedCount + ' por confirmar' }}</span>
+                <span *ngIf="!kitchenSummary && !isWaitingConfirmation" class="status-chip" [ngClass]="orderStatusClass">{{ orderStatusLabel }}</span>
                 <span *ngIf="kitchenSummary as kitchen" class="status-chip border-transparent" [ngClass]="kitchen.cls">{{ kitchen.label }}</span>
                 <span *ngIf="accountSummary as account" class="status-chip border-transparent" [ngClass]="account.cls">{{ account.label }}</span>
                 <span *ngIf="isForceClosed" class="status-chip border-destructive/30 bg-destructive/10 text-destructive" [attr.title]="order?.force_close_reason">Cierre manual</span>
@@ -40,20 +41,20 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2 self-end lg:self-auto">
+          <div class="flex flex-wrap items-center justify-end gap-2 self-end lg:self-auto">
             <div class="mr-1 text-right">
               <p class="text-xs text-muted-foreground">Total</p>
               <p class="text-2xl font-black tabular-nums text-foreground">${{ orderTotal | number:'1.2-2' }}</p>
             </div>
 
-            <button *ngIf="canAddItems" type="button" class="btn-outline" (click)="addProducts()">+ Agregar productos</button>
+            <button *ngIf="canAddItems" type="button" class="btn-outline whitespace-nowrap" (click)="addProducts()">+ Agregar productos</button>
 
             <!-- Siguiente paso de la orden: un solo botón principal -->
-            <button *ngIf="canStartPreparation" type="button" class="btn-main bg-warning-500 hover:bg-warning-600" (click)="advanceKitchen('En preparacion')" [disabled]="closingOrder">
-              Iniciar preparación
+            <button *ngIf="canStartPreparation" type="button" class="btn-main whitespace-nowrap bg-warning-500 hover:bg-warning-600" (click)="advanceKitchen('En preparacion')" [disabled]="closingOrder">
+              Empezar a preparar
             </button>
             <button *ngIf="!canStartPreparation && canMarkReady" type="button" class="btn-main bg-success-600 hover:bg-success-700" (click)="advanceKitchen('Listo')" [disabled]="closingOrder">
-              Marcar lista
+              Marcar listo
             </button>
             <button *ngIf="!canStartPreparation && !canMarkReady && canCloseOrder" type="button" class="btn-main bg-primary hover:bg-primary/90" (click)="closeOrder()" [disabled]="closingOrder">
               Cerrar orden
@@ -64,18 +65,29 @@
             <div class="relative">
               <button type="button" class="icon-btn" (click)="showMoreActions = !showMoreActions" [attr.aria-expanded]="showMoreActions" aria-label="Más acciones" title="Más acciones">⋯</button>
               <div *ngIf="showMoreActions" class="menu" role="menu">
-                <button type="button" role="menuitem" class="menu-item" (click)="printAndClose('comanda')">Imprimir comanda</button>
+                <button type="button" role="menuitem" class="menu-item" [disabled]="isWaitingConfirmation" (click)="printAndClose('comanda')">Imprimir comanda</button>
                 <button type="button" role="menuitem" class="menu-item" (click)="printAndClose('recibo')">Imprimir recibo</button>
                 <button *ngIf="order?.sri?.invoice" type="button" role="menuitem" class="menu-item" (click)="printAndClose('factura')">Factura PDF</button>
-                <button *ngIf="canMarkReady && canCloseOrder" type="button" role="menuitem" class="menu-item" (click)="showMoreActions = false; closeOrder()">Cerrar orden sin marcar lista</button>
-                <button *ngIf="canCancelOrder" type="button" role="menuitem" class="menu-item text-destructive" (click)="showMoreActions = false; setOrderStatus('Cancelada')">Cancelar orden</button>
+                <button *ngIf="canMarkReady && canCloseOrder" type="button" role="menuitem" class="menu-item" (click)="showMoreActions = false; closeOrder()">Cerrar orden sin marcar listo</button>
+                <button *ngIf="canCancelOrder && !cancelNeedsManager" type="button" role="menuitem" class="menu-item text-destructive" (click)="showMoreActions = false; showCancelDialog = true">Cancelar orden…</button>
+                <p *ngIf="canCancelOrder && cancelNeedsManager" class="px-3 py-2 text-xs text-muted-foreground">Ya está cobrada: solo un Gerente o Administrador puede cancelarla.</p>
                 <button *ngIf="canForceClose" type="button" role="menuitem" class="menu-item text-destructive" (click)="showMoreActions = false; showForceClose = true">Cerrar manualmente…</button>
               </div>
             </div>
           </div>
         </div>
 
-        <p *ngIf="isCancelled" class="notice notice-danger mt-3">Esta orden fue cancelada. Solo se puede consultar.</p>
+        <div *ngIf="unconfirmedCount" class="notice notice-warn mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {{ isWaitingConfirmation ? 'Este pedido espera la confirmación de Caja.' : 'Lo agregado espera la confirmación de Caja.' }}
+            Hasta entonces no se prepara ni se cobra.
+          </span>
+          <button *ngIf="canConfirmOrder" type="button" class="btn-main bg-primary hover:bg-primary/90" (click)="reviewOrder()">Revisar y confirmar</button>
+        </div>
+        <p *ngIf="isCancelled" class="notice notice-danger mt-3">Esta orden fue cancelada. Solo se puede consultar.
+          <span *ngIf="order?.cancelled_by" class="block">{{ order.cancelled_by_name || order.cancelled_by }}, {{ order.cancelled_at | ecuadorTime }}<ng-container *ngIf="order.cancel_reason">. Motivo: {{ order.cancel_reason }}</ng-container></span>
+          <span *ngIf="itemsLockedByPayment" class="block">Se había cobrado: {{ savedPaymentsLabel }}.</span>
+        </p>
         <p *ngIf="isLocked" class="notice notice-info mt-3">
           Orden facturada: ya no se puede modificar.
           <a *ngIf="order?.sri?.invoice as inv" [routerLink]="['/dashboard/invoices', inv]" class="font-bold underline">Ver factura {{ inv }}</a>
@@ -112,7 +124,7 @@
                     <div class="min-w-0">
                       <p class="text-sm font-bold leading-tight text-foreground" [attr.title]="item.productName || item.description">{{ item.productName || item.description }}</p>
                       <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        <span *ngIf="kitchenEnabled && item.rowName" class="kitchen-chip" [ngClass]="kitchenStatusClass(item.kitchenStatus)">{{ kitchenStatusLabel(item.kitchenStatus) }}</span>
+                        <span *ngIf="item.rowName && (kitchenEnabled || item.kitchenStatus === 'Por confirmar')" class="kitchen-chip" [ngClass]="kitchenStatusClass(item.kitchenStatus)">{{ kitchenStatusLabel(item.kitchenStatus) }}</span>
                         <span>IVA {{ item.tax_value ?? 0 }}%</span>
                         <span *ngIf="item.discount" class="font-semibold text-success-700 ">Descuento ${{ item.discount | number:'1.2-2' }}</span>
                       </p>
@@ -145,7 +157,7 @@
                     <div class="min-w-0">
                       <p class="text-sm text-muted-foreground"><span class="line-through">{{ row.qty }} × {{ row.item_name }}</span></p>
                       <p class="text-xs text-muted-foreground">
-                        {{ row.void_reason || 'Sin motivo' }}<span *ngIf="row.voided_by_name || row.voided_by">, {{ row.voided_by_name || row.voided_by }}</span><span *ngIf="row.voided_at">, {{ row.voided_at | ecuadorTime }}</span><span *ngIf="inventoryEnabled">. {{ row.stock_returned ? 'Inventario devuelto' : 'Sin devolución de inventario' }}</span>
+                        {{ row.void_reason || 'Sin motivo' }}<span *ngIf="row.voided_by_name || row.voided_by">, {{ row.voided_by_name || row.voided_by }}</span><span *ngIf="row.voided_at">, {{ row.voided_at | ecuadorTime }}</span><span *ngIf="row.rejected">. No aceptado por Caja</span><span *ngIf="inventoryEnabled && !row.rejected">. {{ row.stock_returned ? 'Inventario devuelto' : 'Sin devolución de inventario' }}</span>
                       </p>
                     </div>
                     <span class="shrink-0 text-sm tabular-nums text-muted-foreground line-through">${{ voidedLineTotal(row) | number:'1.2-2' }}</span>
@@ -170,6 +182,7 @@
           <section *ngIf="supportsSplits && (hasSplits || splitsLoading)" class="card">
             <app-order-splits-table
               [splits]="orderSplits"
+              [paymentMethods]="paymentMethods"
               [orderGrandTotal]="orderTotal"
               [loading]="splitsLoading"
               [actionLoadingSplitName]="splitActionLoadingName"
@@ -215,8 +228,19 @@
           </section>
 
           <!-- ============ 4. Cobrar ============ -->
-          <section *ngIf="!isCancelled && !isLocked && (canShowCreateInvoice || supportsSplits)" class="card p-4" aria-labelledby="charge-title">
-            <h2 id="charge-title" class="text-base font-bold text-foreground">Cobrar</h2>
+          <section *ngIf="!isCancelled && !isLocked && !unconfirmedCount && (canShowCreateInvoice || supportsSplits)" class="card p-4" aria-labelledby="charge-title">
+            <h2 id="charge-title" class="text-base font-bold text-foreground">{{ itemsLockedByPayment ? 'Cobrada' : 'Cobrar' }}</h2>
+
+            <!-- Ya cobrada: se muestra el cobro en lugar de volver a preguntar cómo paga -->
+            <ng-container *ngIf="!showPaymentForm">
+              <dl class="mt-2 space-y-1 text-sm">
+                <div *ngFor="let payment of savedPayments" class="flex justify-between gap-3">
+                  <dt class="min-w-0 text-muted-foreground">{{ paymentLabel(payment) }}<span *ngIf="payment.reference" class="block truncate text-xs">N.º {{ payment.reference }}</span></dt>
+                  <dd class="font-bold tabular-nums text-foreground">${{ payment.amount | number:'1.2-2' }}</dd>
+                </div>
+              </dl>
+              <button *ngIf="canEditOrder && canInvoiceWholeOrder" type="button" class="link-btn mt-2" (click)="correctingPayment = true">Corregir forma de pago</button>
+            </ng-container>
 
             <p *ngIf="emissionBlockMessage && (canShowCreateInvoice || canInvoiceSplit)" class="notice notice-warn mt-3">
               No se puede facturar: {{ emissionBlockMessage }}
@@ -225,8 +249,8 @@
             <!-- Una sola factura por toda la orden -->
             <ng-container *ngIf="canInvoiceWholeOrder">
               <!-- Una forma de pago: un toque elige cómo paga y cobra el total -->
-              <fieldset *ngIf="!isSplitPayment" class="mt-3" [disabled]="!canEditOrder">
-                <legend class="mb-2 text-sm text-muted-foreground">¿Cómo paga?</legend>
+              <fieldset *ngIf="showPaymentForm && !isSplitPayment" class="mt-3" [disabled]="!canEditOrder">
+                <legend class="mb-2 text-sm text-muted-foreground">{{ correctingPayment ? '¿Cómo pagó en realidad?' : '¿Cómo paga?' }}</legend>
                 <div class="grid grid-cols-2 gap-2">
                   <button *ngFor="let method of paymentMethods" type="button" class="pay-option"
                     [class.is-selected]="isQuickPaySelected(method)" [attr.aria-pressed]="isQuickPaySelected(method)"
@@ -240,7 +264,7 @@
               </fieldset>
 
               <!-- Varias formas de pago: cada una con su monto -->
-              <div *ngIf="isSplitPayment" class="mt-3 space-y-2">
+              <div *ngIf="showPaymentForm && isSplitPayment" class="mt-3 space-y-2">
                 <p class="text-sm text-muted-foreground">Pago dividido en {{ orderPayments.length }} formas</p>
                 <div *ngFor="let payment of orderPayments; let i = index" class="flex flex-wrap items-end gap-2">
                   <label class="min-w-0 flex-1">
@@ -262,9 +286,10 @@
                 <p *ngIf="paymentsDifference !== 0" class="notice notice-warn">{{ paymentsDifferenceLabel }}</p>
               </div>
 
-              <button *ngIf="canEditOrder && orderPayments.length" type="button" class="link-btn mt-2" (click)="addOrderPayment()">
+              <button *ngIf="showPaymentForm && canEditOrder && orderPayments.length" type="button" class="link-btn mt-2" (click)="addOrderPayment()">
                 {{ isSplitPayment ? '+ Otra forma de pago' : 'Paga con dos formas (dividir el pago)' }}
               </button>
+              <button *ngIf="correctingPayment && !paymentsChanged" type="button" class="link-btn mt-2 block" (click)="correctingPayment = false">No corregir</button>
 
               <button type="button" class="btn-main mt-3 w-full bg-success-600 hover:bg-success-700"
                 (click)="emitirFacturaOrden()" [disabled]="!canCreateInvoice || orderInvoiceEmitting || savingOrderChanges || !orderPayments.length">
@@ -278,7 +303,7 @@
             </ng-container>
 
             <!-- Cuenta dividida: una factura por persona -->
-            <div *ngIf="supportsSplits && canCreateSplit" [class.mt-4]="canInvoiceWholeOrder" [class.border-t]="canInvoiceWholeOrder" [class.border-border]="canInvoiceWholeOrder" [class.pt-4]="canInvoiceWholeOrder">
+            <div *ngIf="supportsSplits && canCreateSplit && (hasSplits || !itemsLockedByPayment)" [class.mt-4]="canInvoiceWholeOrder" [class.border-t]="canInvoiceWholeOrder" [class.border-border]="canInvoiceWholeOrder" [class.pt-4]="canInvoiceWholeOrder">
               <h3 class="text-sm font-bold text-foreground">{{ hasSplits ? 'Cuenta dividida' : '¿Pagan por separado?' }}</h3>
               <p *ngIf="!hasSplits" class="mt-0.5 text-xs text-muted-foreground">Divide la cuenta y factura cada parte por separado.</p>
 
@@ -297,7 +322,6 @@
               <button type="button" class="btn-outline mt-3 w-full" (click)="openSplitDialog()" [disabled]="splitSubmitting || !canOpenSplit">
                 {{ hasSplits ? '+ Nueva subcuenta' : 'Dividir cuenta' }}
               </button>
-              <p *ngIf="itemsLockedByPayment" class="mt-1.5 text-center text-xs text-muted-foreground">La orden ya está cobrada: no se puede dividir.</p>
             </div>
           </section>
         </aside>
@@ -353,6 +377,15 @@
   (voided)="onItemVoided()"
   (dismissed)="voidTarget = null">
 </app-void-item-dialog>
+
+<app-cancel-order-dialog
+  *ngIf="showCancelDialog && order?.name"
+  [orderName]="order.name"
+  [paidTotal]="savedPaymentsTotal"
+  [paidDetail]="savedPaymentsLabel"
+  (cancelled)="onOrderCancelled()"
+  (dismissed)="showCancelDialog = false">
+</app-cancel-order-dialog>
 
 <app-force-close-dialog
   *ngIf="showForceClose && order?.name"

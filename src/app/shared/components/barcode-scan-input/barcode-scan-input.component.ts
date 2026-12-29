@@ -6,6 +6,7 @@ import { finalize } from 'rxjs';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
 import { ProductsService } from 'src/app/services/products.service';
 import { CartService } from 'src/app/pages/pos/services/cart.service';
+import { stockLimitMessage } from 'src/app/shared/utils/inventory.utils';
 
 /**
  * Input de escaneo para POS. El lector USB actúa como teclado y envía Enter
@@ -87,12 +88,9 @@ export class BarcodeScanInputComponent {
           return;
         }
         const product = result.data;
-        if (product.can_sell === false) {
-          toast.error('Sin stock en la bodega activa.');
-          return;
-        }
-        if (!this.cartService.addProduct(product)) {
-          toast.error('No hay suficiente stock disponible para agregar este producto.');
+        // `can_sell` lo decide el backend: insumo, agotado o plato sin porciones.
+        if (product.can_sell === false || !this.cartService.addProduct(product)) {
+          toast.error(stockLimitMessage(product, this.cartService.quantityOf(product)));
         }
       },
       error: () => toast.error('No se pudo consultar el código escaneado.')

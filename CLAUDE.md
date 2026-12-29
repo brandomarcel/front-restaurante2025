@@ -179,7 +179,9 @@ Funciones:
   gasto», «Retiro del dueño» u «Otro» (`withdrawal_type`; motivo escrito obligatorio en gasto y otro). La contabilidad
   usa el tipo para elegir la cuenta; los retiros antiguos no tienen tipo.
 - División de cuentas (order splits). Una orden ya cobrada no se divide, y una orden dividida no recibe pagos propios: cada
-  subcuenta se cobra aparte (si no, Caja contaría el dinero dos veces). Lo exige el backend.
+  subcuenta se cobra aparte (si no, Caja contaría el dinero dos veces). Lo exige el backend. El dinero de una subcuenta
+  cuenta en la caja de quien la cobra (la factura), no de quien dividió la cuenta. Al «Cobrar» una subcuenta se
+  confirma o cambia cómo paga (`components/split-charge`): lo elegido al dividir, a menudo por el mesero, solo llega marcado.
 
 ## Usuarios y permisos
 
@@ -223,6 +225,18 @@ Funciones:
 - Variantes (u «opciones» en restaurante) solo con POS o Inventario: un negocio que solo factura crea el
   producto directo, sin el paso «Simple / Con variantes» ni el botón «Variantes». Un producto que ya tiene
   variantes conserva el botón. Es orientativo; el backend no lo restringe.
+- Cancelar una orden o anular una nota POS devuelve el inventario con una **Entrada** nueva (la Salida queda en el
+  historial), aunque el producto se haya vendido después o ya esté inactivo. Cobrar dos veces una nota no descuenta dos veces.
+- POS y Facturar cargan el catálogo completo (`ProductsService.getAll` sin `limit` lee todas las páginas de 500).
+- El stock en pantalla de los POS (restaurante y genérico) y de Facturar se actualiza en vivo en cualquier negocio con
+  Inventario: tras cada movimiento (venta, anulación, entrada, ajuste; de esta caja o de otra) el backend avisa el saldo
+  nuevo (`facturada_stock:business:<negocio>`, Lite `api/stock_events.py`) y se cambia en pantalla sin releer el catálogo
+  (`pages/pos/services/stock-refresh.service.ts`, `shared/utils/live-stock.utils.ts`). Relee solo si cambió un insumo de
+  un plato, un producto que no está en la lista o más de 50 a la vez; y, de respaldo, al reconectar, al volver a la
+  pestaña o al cobrar con datos de más de 1 minuto, y cuando el backend rechaza la venta. Solo cuenta la bodega activa.
+- Una línea ya guardada a precio 0 (obsequio) conserva el 0 en la nota de venta, su factura y su nota de crédito, aunque
+  después el producto reciba precio. Solo una línea nueva toma el precio del producto.
+- El escáner no agrega insumos y limita los platos por sus porciones (`get_producto_by_barcode.can_sell`).
 
 ### Insumos y recetas (solo restaurante)
 
@@ -233,7 +247,9 @@ Funciones:
 - Pantallas: pestañas **Insumos** y **Recetas** de Inventario (no van en el menú lateral; `/dashboard/inventory/ingredients` y
   `/recipes`, `pages/kitchen-supplies/`). El formulario de producto no crea insumos ni recetas.
 - Requieren las funciones `restaurant` e `inventory`; el backend lo exige.
-- El POS muestra las porciones que alcanzan (estimación) y el backend decide al crear la orden.
+- El POS muestra las porciones que alcanzan (estimación) y el backend decide al crear la orden. Al llegar al tope dice el
+  motivo: «Solo alcanza para 3 porciones de X y ya llevas 3». Dos platos que comparten un insumo no se suman en pantalla
+  (el backend sí rechaza).
 - Lenguaje según el negocio: restaurante dice «opciones» y propone «Sabor»; comercio dice
   "variantes" y propone Color/Talla. Un restaurante en inventario Simple no ve bodegas.
 
@@ -242,6 +258,19 @@ Funciones:
 - Si el cliente pide algo más, en el detalle de la orden «+ Agregar productos» (POS en modo agregar). Solo suma;
   no edita lo ya pedido. Bloqueado con factura, pagos o subcuentas. Cocina lo ve «Agregado», el stock se descuenta
   solo por lo agregado y la comanda adicional imprime únicamente ese lote. Quitar lo ya enviado: cancelar o cierre manual.
+
+## Pedido por confirmar (Caja confirma al mesero)
+
+- Opcional por mesero (desde 2026-12-28): Usuarios ▸ mesero ▸ «Sus pedidos los confirma Caja», apagado por defecto. Quien
+  confirma es **Caja** (`billing.create`), no cocina: funciona también sin la función `kitchen`.
+- El mesero ve «Enviar a Caja»; la mesa queda ocupada, pero cocina no lo ve, no sale comanda ni se descuenta stock hasta
+  confirmar. Lo que agrega a una orden abierta también espera. Lo que crea Caja va directo.
+- Caja recibe en cualquier pantalla un aviso sonoro y una franja fija bajo la barra superior con el tiempo de espera
+  (`shared/components/orders-to-confirm`, `OrderConfirmationService`; el sonido se repite cada minuto). «Confirmar» envía
+  a cocina e imprime la comanda una vez; «Revisar» deja quitar un producto con motivo o rechazar el pedido (si no queda
+  nada, la orden se cancela y la mesa se libera).
+- Mientras algo espera no se cobra, factura ni divide la orden. La espera va por renglón (`kitchen_status` «Por
+  confirmar»), no es una etapa de la orden: no hay pestaña ni filtro nuevo en Órdenes.
 
 ## Cuenta abierta de mesa (cobrar al final)
 
@@ -252,7 +281,7 @@ Funciones:
 
 ## Sin cocina y «Mis órdenes»
 
-- Sin la función `kitchen` no hay «Enviar a cocina» ni «Iniciar preparación»: Caja imprime la comanda y cobra; la orden
+- Sin la función `kitchen` no hay «Enviar a cocina» ni «Empezar a preparar»: Caja imprime la comanda y cobra; la orden
   se cierra al cobrarse. El mesero puro ve en «Órdenes» solo sus órdenes de hoy (filtro de pantalla `mine=1`).
 
 ## Pedidos sin mesa
@@ -278,6 +307,17 @@ Funciones:
 - El encabezado del detalle separa **Cocina** (pendiente / X de N listos / lista) de **Cuenta** (por cobrar /
   cobrada / subcuentas / facturada); cada producto muestra su estado de cocina. La barra de progreso es solo de la
   orden (Ingresada → Cerrada).
+
+## Cancelar una orden
+
+- Menú «⋯» del detalle ▸ «Cancelar orden…» (desde 2026-12-29, `shared/components/cancel-order-dialog`). Sin cobrar: la
+  cancela quien puede actualizar órdenes, con confirmación. **Ya cobrada: solo Administrador y Gerente**
+  (`restaurant.orders.cancel_paid`), con motivo obligatorio y el aviso de cuánto devolver, porque el cobro deja de contar
+  en la caja que lo recibió; el Cajero ve «solo un Gerente o Administrador puede cancelarla». Facturada, o con una
+  subcuenta facturada: no se cancela (nota de crédito). El detalle muestra quién, cuándo, motivo y lo que se había cobrado.
+- Con la orden cobrada, la tarjeta «Cobrar» pasa a «Cobrada»: muestra el pago guardado, «Facturar» y «Corregir forma de
+  pago». Corregir no mueve el cobro: sigue siendo de quien cobró y a su hora, y queda un comentario con el cambio. Cobrar o corregir
+  exige `billing.create` también en el backend (Cocina y Mesero no pueden). Tampoco crear una orden con el pago ya incluido.
 
 ## Carta / catálogo digital por QR (todos los negocios)
 
@@ -318,16 +358,24 @@ Funciones:
 
 ## Órdenes en vivo y pantalla de cocina (`orders-realtime`)
 
-- Una sola palabra para cada paso de cocina en Caja, Cocina, el modal y el detalle: «Empezar a preparar», «Marcar
-  lista», «Entregado» (`KITCHEN_NEXT_ACTION`). Todos mueven los platos (`update_kitchen_order_status`) y la orden los
-  sigue; la etapa sale de los platos (`kitchenStage` en `ui/order-status.utils.ts`). Caja ya no tiene «Enviar a cocina»
-  (el pedido está en cocina desde que se crea) ni «Cerrar orden» sobre una orden en preparación (la sacaba de la
-  pantalla de cocina sin estar hecha).
-- Caja: cada orden muestra el siguiente paso de cocina, «Cobrar» (o «Ver orden» si está facturada o cancelada) e
-  imprimir comanda. Sin la función `kitchen`, solo imprimir y cobrar.
-- Cocina: «En curso» (tres columnas; en celular una a la vez con pestañas) o «Entregadas hoy»; «Solo demorados»
-  (20 min o más) y la espera promedio. Cada pedido marca «Para llevar» / «A domicilio» (`orderType`, del campo
-  `order_type`; `type` de la vista mezcla el estado fiscal y no se muestra).
+- Rediseñada el 2026-12-28. Los mismos tres nombres en Caja y Cocina: «Por preparar», «Preparando» y «Listos para
+  entregar» (`ORDER_GROUP_TITLE`), con un círculo que se llena (`ui/stage-mark`) y, al prepararse, «1 de 3 platos listos»
+  con barra (`ui/order-progress`). Un color = un significado: azul/ámbar/verde por etapa, rojo solo para 20 min o más sin
+  estar listo (`isLateOrder`), y los botones de acción en el color principal.
+- Una sola palabra para cada paso en Caja, Cocina, la ventana y el detalle: «Empezar a preparar», «Marcar listo»,
+  «Entregado» (`KITCHEN_NEXT_ACTION`). Todos mueven los platos (`update_kitchen_order_status`) y la orden los sigue; la
+  etapa sale de los platos (`kitchenStage` en `ui/order-status.utils.ts`). Caja no tiene «Enviar a cocina» (el pedido está
+  en cocina desde que se crea) ni «Cerrar orden» sobre una orden en preparación.
+- Cocina: tres columnas (en celular una a la vez con pestañas) o «Entregados hoy»; «Solo demorados», espera promedio,
+  «Letra grande» y pantalla completa. En «Preparando» se toca cada plato para marcarlo listo (otra vez = deshacer); con
+  el último, el pedido pasa solo a «Listos» y el aviso ofrece «Deshacer». «Entregado» es del pedido entero, no por plato.
+  Al empezar un pedido que ya tenía platos listos (agregado), solo arrancan los pendientes. Cada pedido marca «Para
+  llevar» / «A domicilio» (`orderType`, del campo `order_type`; `type` mezcla el estado fiscal y no se muestra).
+- Caja («Pedidos de hoy»): lista por grupos (`orderGroup`): Por confirmar, Listos para entregar, Preparando, Por preparar,
+  Entregados por cobrar, Cerrados y Cancelados (estos dos plegados; buscar los abre). Primero la que más espera. Cada
+  una con su siguiente paso, «Cobrar» (o «Ver orden» si está facturada) e imprimir comanda.
+- El equipo recuerda si usa Caja o Cocina (`facturada.kds.view` en `localStorage`); el rol Cocina siempre ve Cocina.
+- La ruta exige la función `kitchen`: sin ella no hay esta pantalla y se trabaja desde Órdenes.
 
 ## Cliente en el detalle de la orden
 
@@ -342,7 +390,7 @@ Funciones:
   por cocina ni mueve stock ni deja registro. El backend sigue exigiendo los ítems al guardar: se reenvían sin cambios.
 - Una orden **ya cobrada** (con pago guardado) no admite ronda nueva: lo cobrado ya cuenta en Caja; lo adicional va en
   una orden nueva. Con inventario consumido el backend también fija productos (`update_order_for_invoice`).
-- «Iniciar preparación» y «Marcar lista» del detalle mueven los platos (`update_kitchen_order_status`), igual que la
+- «Empezar a preparar» y «Marcar listo» del detalle mueven los platos (`update_kitchen_order_status`), igual que la
   pantalla de cocina; sin la función `kitchen` cambian solo la orden. El encabezado no tiene barra de progreso.
 
 ## Aviso de pedidos a Caja
@@ -667,13 +715,13 @@ recordado por dominio en `localStorage`); `frappeSiteNamespace` queda de respald
 - Lite: Cuentas por Cobrar e Historial de Abonos (acordar contrato con el front antes);
   reporte de ingresos por fecha real de abono.
 - Restaurante / recetas: conversión de unidades (comprar en kg, recetar en g); costeo y margen;
-  devoluciones (una nota de crédito no devuelve insumos; un plato anulado ya en preparación tampoco, es merma); cancelar
-  una orden falla si otra orden movió después el mismo producto (Lite solo cancela el último movimiento); las ventas
+  devoluciones (una nota de crédito no devuelve insumos; un plato anulado ya en preparación tampoco, es merma); el
+  POS no descuenta entre sí platos que comparten insumo; sin Inventario en el plan, un producto que controla stock sale
+  «Agotado» en el POS aunque el backend sí lo vende; las ventas
   directas de un plato en Lite no descuentan insumos; carga masiva de insumos y recetas;
   al volver de Por Bodega a Simple el stock de las bodegas no se consolida; probar la factura
   SRI real de una orden con receta (sin doble salida).
-- Comandas de cocina (2026-11-09): pedido del mesero «Por confirmar» por Caja antes de ir a cocina (pedido por el
-  usuario; hoy va directo); comanda impresa de anulación y recuperar comandas no impresas (propuestas sin decidir).
+- Comandas de cocina (2026-11-09): comanda impresa de anulación y recuperar comandas no impresas (propuestas sin decidir).
 
 ## Lecturas al iniciar una sesión (si el usuario pide "retomar")
 

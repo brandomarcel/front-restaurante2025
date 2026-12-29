@@ -24,6 +24,8 @@ export interface FacturadaBusinessUser {
   label?: string;
   status?: string;
   is_default?: boolean | number;
+  /** Mesero cuyos pedidos confirma Caja. */
+  orders_need_confirmation?: boolean | number;
   enabled?: boolean | number;
   user_enabled?: boolean | number;
   permissions?: string[];
@@ -94,6 +96,7 @@ export class UserService {
     last_name: string;
     business_role: string;
     is_default: 0 | 1;
+    orders_need_confirmation?: 0 | 1;
     new_password: string;
     send_welcome_email: 0 | 1;
   }): Observable<any> {
@@ -129,6 +132,7 @@ export class UserService {
     business_role: string;
     status: 'Activo' | 'Inactivo';
     is_default: 0 | 1;
+    orders_need_confirmation?: 0 | 1;
     name?: string;
   }): Observable<any> {
     return this.http.post<any>(`${this.apiUrl}${API_ENDPOINT.FacturadaLite}.save_business_user`, payload, {

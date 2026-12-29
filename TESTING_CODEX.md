@@ -101,9 +101,13 @@ npm run lint
 
 Línea base: 19 avisos heredados (18 errores, 1 advertencia). Un cambio no debe sumar avisos nuevos.
 
-### Línea base conocida (2026-11-11, ronda con agentes)
+### Línea base conocida (2026-12-29)
 
-Última ejecución completa (2026-12-23): **704 pruebas, 684 aprobadas y 20 fallidas**, las 20 heredadas de siempre.
+Última ejecución completa (2026-12-29): **974 pruebas, 954 aprobadas y 20 fallidas**, las 20 heredadas de siempre
+(38 nuevas de cancelar una orden cobrada, 45 del POS con inventario, 26 del stock en vivo y 35 del cobro de subcuentas).
+Antes, el 2026-12-28: **830 pruebas, 810 aprobadas y 20 fallidas**, las 20 heredadas de siempre
+(71 nuevas de «Pedido por confirmar» y 55 del rediseño de Cocina y Caja en vivo).
+Antes, el 2026-12-23: **704 pruebas, 684 aprobadas y 20 fallidas**, las 20 heredadas de siempre.
 Con autorización del usuario, 4 casos de `retiro-caja.behavior.spec.ts` ahora eligen el destino, que es obligatorio.
 Antes, el 2026-12-03: **660 pruebas, 640 aprobadas y 20 fallidas heredadas** (las mismas «should create»).
 Antes, el 2026-11-20: 649 pruebas, 629 aprobadas y 20 fallidas heredadas.
@@ -232,6 +236,10 @@ Si agregas o cambias campos de un DocType, corre antes
 
 ### Línea base backend
 
+2026-12-29: Restaurante 182/182 en `api/` (19, `test_split_collector`) y 2/2 de reportes (23 nuevas, `test_order_cancellation`; 8, `test_order_stock_return`;
+8, `test_order_payment_permission`). Lite 471/471 (25 nuevas, `test_stock_return`; 8, `test_stock_events`; 8,
+`test_zero_price_lines`).
+2026-12-28: Core 163/164 (la misma falla previa), Lite 430/430 y Restaurante 126/126 (31 nuevas, `test_order_confirmation`).
 2026-12-23: Restaurante 95 (17 nuevas, `test_cash_and_split_rules`). El PDF de `test_restaurant_reports` necesita el
 servidor en `:8002` (`host_name` del sitio); sin él da `ConnectionRefusedError`.
 Contabilidad (`facturada_erpnext`, solo en `facturada_erpnext_pilot.localhost`), 2026-12-29: 170 OK (27 nuevas,
@@ -359,6 +367,22 @@ Pendientes / riesgos:
 ```
 
 Reporta los resultados tal como salieron: si algo no se ejecutó o falló, dilo.
+
+## Cubierto: pedido por confirmar (2026-12-28, subagentes)
+
+- Restaurante `api/test_order_confirmation.py` y Core `api/test_orders_need_confirmation.py`: espera, confirmar y
+  rechazar, agregados, stock, permisos, bloqueos de cobro/factura/división, cocina e impresión. Requieren `migrate`.
+- Front: `order-confirmation.spec`, `order-confirmation.service.spec`, `orders-to-confirm.component.spec`,
+  `new-order-alert.confirmation.spec`, `realtime-orders.confirmation.spec`, `company-capabilities.confirmation.spec` y
+  `pages/order-confirmation.screens.spec`.
+- Sin cubrir: dos cajas confirmando en el mismo instante (solo una después de la otra), impresora física y la franja
+  dentro del layout completo (el spec de `LayoutComponent` es heredado).
+
+## Cubierto: rediseño de Cocina y Caja en vivo (2026-12-28, subagentes)
+
+- `pages/orders-realtime/ui/order-status.groups.spec`, `ui/order-screens.redesign.spec` y `orders-realtime.groups.spec`:
+  grupos y su orden, demora, avance de platos, botones por etapa, vista recordada, «Deshacer» y `orderType`.
+- Sin cubrir: sonido y pantalla completa reales.
 
 ## Cubierto: aviso de firma por vencer y oferta de firmas (2026-12-08, subagentes)
 

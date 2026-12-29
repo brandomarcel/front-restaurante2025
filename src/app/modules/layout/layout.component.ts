@@ -8,13 +8,15 @@ import { SidebarComponent } from './components/sidebar/sidebar.component';
 import { MenuService } from './services/menu.service';
 import { NewOrderAlertService } from 'src/app/services/new-order-alert.service';
 import { PrintStationService } from 'src/app/services/print-station.service';
+import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
+import { OrdersToConfirmComponent } from 'src/app/shared/components/orders-to-confirm/orders-to-confirm.component';
 import { PrintStationSettingsComponent } from 'src/app/shared/components/print-station-settings/print-station-settings.component';
 
 @Component({
   selector: 'app-layout',
   templateUrl: './layout.component.html',
   styleUrls: ['./layout.component.css'],
-  imports: [NgClass, NgIf, SidebarComponent, NavbarComponent, RouterOutlet, FooterComponent, BottomNavbarComponent, PrintStationSettingsComponent],
+  imports: [NgClass, NgIf, SidebarComponent, NavbarComponent, RouterOutlet, FooterComponent, BottomNavbarComponent, PrintStationSettingsComponent, OrdersToConfirmComponent],
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private mainContent: HTMLElement | null = null;
@@ -24,6 +26,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     public menuService: MenuService,
     private newOrderAlerts: NewOrderAlertService,
     public printStation: PrintStationService,
+    private capabilities: CompanyCapabilitiesService,
   ) {
     this.router.events.subscribe((event: Event) => {
       if (event instanceof NavigationEnd) {
@@ -39,6 +42,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
       const shell = this.menuService.isPosMode ? 'pos' : this.menuService.showSideBar ? 'sidebar-open' : 'sidebar-collapsed';
       document.documentElement.setAttribute('data-shell', shell);
     });
+  }
+
+  /** Pedidos de meseros que esperan a Caja: solo para quien puede confirmarlos. */
+  get canConfirmOrders(): boolean {
+    return this.capabilities.canConfirmOrders;
   }
 
   ngOnInit(): void {

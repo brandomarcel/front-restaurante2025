@@ -1,12 +1,13 @@
 import { Component, EventEmitter, Input, Output, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { OrderVM } from 'src/app/services/realtime-orders.service';
-import { KITCHEN_NEXT_ACTION, orderTypeLabel } from '../order-status.utils';
+import { KITCHEN_NEXT_ACTION, LATE_MINUTES, formatMinutes, orderTypeLabel } from '../order-status.utils';
+import { OrderProgressComponent } from '../order-progress/order-progress.component';
 
 @Component({
   selector: 'app-order-kitchen-card',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, OrderProgressComponent],
   templateUrl: './order-kitchen-card.component.html',
   styleUrl: './order-kitchen-card.component.css'
 })
@@ -17,6 +18,8 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
   @Input() actionPending = false;
   @Input() kitchenStage: 'NEW' | 'PREP' | 'READY' = 'NEW';
   @Input() pendingItemNames: string[] = [];
+  /** Consulta de lo ya entregado: sin acciones ni verde de «listo». */
+  @Input() delivered = false;
 
   @Output() open = new EventEmitter<OrderVM>();
   @Output() toPreparacion = new EventEmitter<OrderVM>();
@@ -51,21 +54,6 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
   }
 
 
-
-
-  urgencyText(): string {
-    if (this.minutes >= 20) return 'Urgente';
-    if (this.minutes >= 10) return 'En cola';
-    return 'A tiempo';
-  }
-
-
-  urgencyPillClass(): string {
-    if (this.minutes >= 20) return 'border-danger-500/40 bg-danger-500/15 text-danger-700 ';
-    if (this.minutes >= 10) return 'border-warning-500/40 bg-warning-500/15 text-warning-700 ';
-    return 'border-success-500/40 bg-success-500/15 text-success-700 ';
-  }
-
   /** Lo primero que cocina necesita leer: mesa o alias del pedido. */
   headline(): string {
     const table = this.tableLabel();
@@ -75,7 +63,7 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
   }
 
   get isDelayed(): boolean {
-    return this.minutes >= 20 && this.kitchenStage !== 'READY';
+    return this.showWait && this.minutes >= LATE_MINUTES;
   }
 
   get isNewOrder(): boolean {
@@ -106,8 +94,13 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
     return String((this.order as any)?.notes || (this.order as any)?.observaciones || '').trim();
   }
 
-  get showUrgencyPill(): boolean {
+  /** Lo listo ya no espera a cocina: ahí solo importa entregarlo. */
+  get showWait(): boolean {
     return this.kitchenStage !== 'READY';
+  }
+
+  get wait(): string {
+    return formatMinutes(this.minutes);
   }
 
   // fallback por si el socket manda items con qty/rate/product
@@ -123,16 +116,6 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
       ?? (product && typeof product === 'object' ? product.item_name ?? product.product_name ?? product.name : product)
       ?? '—';
     return String(value);
-  }
-
-  getItemImage(it: any): string {
-    const product = it?.product;
-    return String(it?.image_url
-      ?? it?.image
-      ?? it?.product_image_url
-      ?? it?.product_image
-      ?? (product && typeof product === 'object' ? product.image_url ?? product.image : '')
-      ?? '').trim();
   }
 
   getItemNotes(it: any): string {
@@ -157,32 +140,14 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
     return this.getItemKitchenStatus(it).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
 
-  itemAction(it: any): 'En preparacion' | 'Listo' | 'Entregado' | null {
-    const status = this.normalizedItemStatus(it);
-    if (status.includes('entreg') || status.includes('cancel')) return null;
-    if (status.includes('list')) return 'Entregado';
-    if (status.includes('prepar')) return 'Listo';
-    return 'En preparacion';
+  isReady(it: any): boolean {
+    return this.normalizedItemStatus(it).includes('list');
   }
 
-  itemStateKey(it: any): 'pending' | 'prep' | 'ready' | 'done' {
+  /** Los platos se marcan uno a uno solo mientras el pedido se prepara. */
+  canMark(it: any): boolean {
     const status = this.normalizedItemStatus(it);
-    if (status.includes('entreg') || status.includes('cancel')) return 'done';
-    if (status.includes('list')) return 'ready';
-    if (status.includes('prepar')) return 'prep';
-    return 'pending';
-  }
-
-  itemStateLabel(it: any): string {
-    const status = this.normalizedItemStatus(it);
-    if (status.includes('cancel')) return 'Cancelado';
-    return { pending: 'Pendiente', prep: 'Preparando', ready: 'Listo', done: 'Entregado' }[this.itemStateKey(it)];
-  }
-
-  /** Texto de lo que hará el próximo toque sobre el producto (para lectores de pantalla). */
-  itemActionLabel(it: any): string {
-    const action = this.itemAction(it);
-    return action === 'En preparacion' ? 'en preparación' : action === 'Listo' ? 'listo' : action === 'Entregado' ? 'entregado' : '';
+    return this.allowActions && this.kitchenStage === 'PREP' && !status.includes('entreg') && !status.includes('cancel');
   }
 
   isItemPending(it: any): boolean {
@@ -190,12 +155,9 @@ export class OrderKitchenCardComponent implements OnInit, OnDestroy {
     return !!id && this.pendingItemNames.includes(`${this.order?.name}:${id}`);
   }
 
+  /** Marca el plato como listo o, si ya lo estaba, lo devuelve a preparación. */
   emitItemUpdate(it: any): void {
-    const kitchenStatus = this.itemAction(it);
-    if (!kitchenStatus || this.actionPending || this.isItemPending(it)) return;
-    this.updateItem.emit({ order: this.order, item: it, kitchenStatus });
+    if (!this.canMark(it) || this.actionPending || this.isItemPending(it)) return;
+    this.updateItem.emit({ order: this.order, item: it, kitchenStatus: this.isReady(it) ? 'En preparacion' : 'Listo' });
   }
-
-
-
 }

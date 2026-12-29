@@ -273,6 +273,11 @@ export class CompanyCapabilitiesService {
   get restaurantTablesVisible(): boolean { return this.isUiModuleVisible2('restaurant', 'tables', 'tables'); }
   get restaurantKitchenVisible(): boolean { return this.isUiModuleVisible2('restaurant', 'kitchen', 'kitchen'); }
 
+  /** Mesero marcado en Usuarios: su pedido espera a Caja antes de ir a cocina o imprimirse. */
+  get ordersNeedConfirmation(): boolean { return this.uiModule('restaurant')?.orders_need_confirmation === true; }
+  /** Quién confirma o rechaza esos pedidos (cobra y mueve órdenes). Sin el dato del backend, nadie. */
+  get canConfirmOrders(): boolean { return this.uiModule('restaurant')?.can_confirm_orders === true; }
+
   private isUiModuleVisible2(moduleKey: string, subKey: string, fallbackFeature: CompanyFeatureKey): boolean {
     const module = this.uiModule(moduleKey);
     const value = module?.[subKey];

@@ -1,0 +1,49 @@
+<div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-3"
+  role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" (click)="dismiss()">
+  <div class="max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-card p-5 shadow-2xl sm:rounded-2xl" (click)="$event.stopPropagation()">
+    <div class="mb-3 flex items-start justify-between gap-3">
+      <div>
+        <h3 id="cancel-order-title" class="text-lg font-black text-foreground">{{ isPaid ? 'Cancelar orden cobrada' : 'Cancelar orden' }}</h3>
+        <p class="text-sm text-muted-foreground">Orden {{ orderName }}</p>
+      </div>
+      <button type="button" class="h-9 w-9 shrink-0 rounded-lg border border-border text-muted-foreground hover:bg-muted" (click)="dismiss()" aria-label="Cerrar">✕</button>
+    </div>
+
+    <p *ngIf="!isPaid" class="text-sm text-foreground">
+      Se cancela el pedido completo y la mesa queda libre. No se puede deshacer.
+    </p>
+
+    <ng-container *ngIf="isPaid">
+      <div class="tone-warn mb-3 rounded-lg px-3 py-2.5 text-sm">
+        <p class="font-bold">Devuelve ${{ paidTotal | number:'1.2-2' }} al cliente</p>
+        <p class="mt-0.5">Se cobró con {{ paidDetail }}. Ese cobro deja de contar en la caja que lo recibió. No se puede deshacer.</p>
+        <p class="mt-1">Si ese turno ya se cerró, registra también un retiro de caja.</p>
+      </div>
+
+      <fieldset class="space-y-2">
+        <legend class="mb-1 text-sm font-semibold text-foreground">Motivo</legend>
+        <label *ngFor="let option of reasons"
+          class="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition"
+          [ngClass]="reason === option.value ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'">
+          <input type="radio" name="cancel-order-reason" [value]="option.value" [(ngModel)]="reason" />
+          <span class="text-sm font-semibold text-foreground">{{ option.label }}</span>
+        </label>
+      </fieldset>
+
+      <div *ngIf="reason" class="mt-3">
+        <label for="cancel-order-comment" class="mb-1 block text-sm font-semibold text-foreground">
+          Detalle <span *ngIf="reason !== 'other'" class="font-normal text-muted-foreground">(opcional)</span>
+        </label>
+        <textarea id="cancel-order-comment" rows="2" maxlength="300" class="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          [(ngModel)]="comment" placeholder="Ej. el cliente no pudo esperar"></textarea>
+      </div>
+    </ng-container>
+
+    <div class="mt-4 flex gap-2">
+      <button type="button" class="h-11 flex-1 rounded-xl border border-border text-sm font-bold text-foreground hover:bg-muted" (click)="dismiss()" [disabled]="saving">Volver</button>
+      <button type="button" class="h-11 flex-1 rounded-xl bg-destructive text-sm font-bold text-white disabled:opacity-50" (click)="confirm()" [disabled]="!canConfirm">
+        {{ saving ? 'Cancelando…' : 'Cancelar orden' }}
+      </button>
+    </div>
+  </div>
+</div>

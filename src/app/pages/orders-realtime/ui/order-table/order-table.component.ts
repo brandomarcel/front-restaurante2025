@@ -1,16 +1,18 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { isWaitingConfirmation, unconfirmedItems } from 'src/app/core/utils/order-confirmation';
 import { OrderVM } from 'src/app/services/realtime-orders.service';
 import {
-  KITCHEN_NEXT_ACTION, ORDER_STAGE_BADGE, ORDER_STAGE_LABEL, OrderStage, formatMinutes, isInvoiced, kitchenStage,
-  orderAgeMinutes, orderHeadline, orderStage, orderTypeLabel, waitTone
+  KITCHEN_NEXT_ACTION, OrderGroup, formatMinutes, isInvoiced, isLateOrder, itemsSummary, kitchenStage, orderAgeMinutes,
+  orderGroup, orderHeadline, orderTypeLabel
 } from '../order-status.utils';
+import { OrderProgressComponent } from '../order-progress/order-progress.component';
 
 @Component({
   selector: 'app-order-table',
   standalone: true,
-  imports: [CommonModule, FontAwesomeModule],
+  imports: [CommonModule, FontAwesomeModule, OrderProgressComponent],
   templateUrl: './order-table.component.html',
   styleUrl: './order-table.component.css'
 })
@@ -32,22 +34,37 @@ export class OrderTableComponent {
   @Input() kitchenEnabled = true;
   @Output() printComanda = new EventEmitter<OrderVM>();
 
-  readonly stageLabel = ORDER_STAGE_LABEL;
-  readonly stageBadge = ORDER_STAGE_BADGE;
+  /** Quien mira puede confirmar los pedidos de meseros. */
+  @Input() canConfirm = false;
+  @Output() review = new EventEmitter<OrderVM>();
+  /** Nada enviado aún: sin comanda ni avance de cocina. */
+  readonly waiting = isWaitingConfirmation;
+
   readonly invoiced = isInvoiced;
   readonly headline = orderHeadline;
   readonly typeLabel = orderTypeLabel;
 
   trackByName = (_: number, o: OrderVM) => o.name;
 
-  stage(o: OrderVM): OrderStage {
-    return orderStage(o.status);
+  group(o: OrderVM): OrderGroup {
+    return orderGroup(o, this.kitchenEnabled);
   }
+
+  readonly summary = itemsSummary;
 
   /** Solo las órdenes en curso muestran espera; las cerradas muestran la hora. */
   isActive(o: OrderVM): boolean {
-    const stage = this.stage(o);
-    return stage === 'new' || stage === 'prep' || stage === 'ready';
+    return !['CLOSED', 'CANCELLED'].includes(this.group(o));
+  }
+
+  /** Queda un paso de cocina por dar. */
+  canAdvance(o: OrderVM): boolean {
+    return this.kitchenEnabled && ['NEW', 'PREP', 'READY'].includes(this.group(o));
+  }
+
+  /** Productos que un mesero envió y Caja no confirma todavía. */
+  unconfirmed(o: OrderVM): number {
+    return unconfirmedItems(o).length;
   }
 
   /** Siguiente paso de cocina, con el mismo texto que la pantalla de cocina. */
@@ -70,12 +87,8 @@ export class OrderTableComponent {
     return formatMinutes(orderAgeMinutes(o, this.now));
   }
 
-  waitClass(o: OrderVM): string {
-    switch (waitTone(orderAgeMinutes(o, this.now))) {
-      case 'late': return 'text-danger-600 ';
-      case 'warn': return 'text-warning-600 ';
-      default: return 'text-muted-foreground';
-    }
+  isLate(o: OrderVM): boolean {
+    return isLateOrder(o, this.kitchenEnabled, this.now);
   }
 
   getSriBadge(status?: string): string {

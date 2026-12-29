@@ -145,7 +145,7 @@ export class TablesComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (event.event_type !== 'order.created' && event.event_type !== 'order.updated') return;
+    if (!['order.created', 'order.updated', 'order.pending'].includes(event.event_type)) return;
     const incoming = event.data || {};
     const name = String(incoming?.name || '').trim();
     if (!name) return;
@@ -308,7 +308,7 @@ export class TablesComponent implements OnInit, OnDestroy {
   orderStatusLabel(order: any): string {
     switch (this.normalized(order?.status)) {
       case 'INGRESADA': return 'Ingresada';
-      case 'PREPARACION': return 'En cocina';
+      case 'PREPARACION': return 'Preparando';
       case 'LISTA': return 'Lista para servir';
       default: return String(order?.status || '');
     }

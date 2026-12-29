@@ -193,6 +193,15 @@ export class CartService {
         return Number.isFinite(value) ? value : 0;
     }
 
+    /** Pone al día el stock de las líneas con un catálogo recién leído; no cambia cantidades ni precios. */
+    syncStock(products: any[]): void {
+        const byName = new Map((products || []).map((product) => [product?.name ?? product?.nombre, product]));
+        for (const item of this.cart) {
+            const fresh = byName.get(item?.name ?? item?.nombre);
+            if (fresh) this.syncInventorySnapshot(item, fresh);
+        }
+    }
+
     private syncInventorySnapshot(target: any, source: any): void {
         target.controlar_inventario = source?.controlar_inventario ?? target.controlar_inventario;
         target.permitir_stock_negativo = source?.permitir_stock_negativo ?? target.permitir_stock_negativo;

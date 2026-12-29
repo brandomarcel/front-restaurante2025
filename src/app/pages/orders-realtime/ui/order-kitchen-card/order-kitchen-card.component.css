@@ -1,104 +1,166 @@
 @reference '../../../../../styles.css';
 
-/* Color por etapa definido una vez; tarjeta, borde y botones lo heredan */
-.kds-card.is-NEW   { --stage: var(--color-sky-500, #0ea5e9); }
-.kds-card.is-PREP  { --stage: var(--color-amber-500, #f59e0b); }
-.kds-card.is-READY { --stage: var(--color-emerald-500, #10b981); }
-
-.kds-card {
-  @apply rounded-2xl border border-border bg-card p-3.5 shadow-sm transition sm:p-4;
-  border-left: 6px solid var(--stage);
+:host {
+  @apply block;
 }
 
-.kds-card.is-late {
-  box-shadow: 0 0 0 2px var(--color-rose-500, #f43f5e);
+/* Los botones llevan una clase `text-*` en la plantilla: sin ella, la densidad compacta global los fija en 12 px */
+.ticket {
+  @apply overflow-hidden rounded-xl border border-border bg-background text-foreground;
 }
 
-.kds-card.is-fresh {
-  animation: kds-fresh 1.2s ease-out 2;
+.ticket-head {
+  @apply flex items-start justify-between gap-2 px-3.5 pt-3 pb-2.5;
 }
 
-@keyframes kds-fresh {
-  0%, 100% { background: var(--color-card); }
-  50% { background: color-mix(in oklab, var(--stage) 18%, var(--color-card)); }
+.ticket-title {
+  @apply line-clamp-2 break-words font-bold;
+  font-size: 1.375rem;
+  line-height: 1.2;
 }
 
-.kds-timer {
-  @apply inline-flex items-baseline gap-0.5 rounded-xl border px-2.5 py-1 text-xl font-black tabular-nums leading-none;
+.ticket-meta {
+  @apply mt-1 flex flex-wrap items-center gap-2 text-muted-foreground;
+  font-size: 0.8125rem;
 }
 
-.kds-timer small {
-  @apply text-xs font-bold;
+.ticket.is-READY .ticket-head {
+  background: var(--success-700);
+  color: var(--success-50);
 }
 
-.kds-icon-btn {
-  @apply grid h-9 w-9 place-items-center rounded-xl border border-border text-lg font-black text-muted-foreground transition hover:bg-muted hover:text-foreground;
+.ticket.is-READY .ticket-meta {
+  color: inherit;
 }
 
-.kds-order-note {
-  @apply mt-2 rounded-xl bg-amber-500/15 px-3 py-2 text-sm font-bold text-amber-800 dark:text-amber-300;
+.ticket.is-delivered .ticket-head {
+  @apply bg-muted text-foreground;
 }
 
-/* Producto: fila táctil grande; el estado se lee por color y texto */
-.kds-item {
-  @apply flex w-full items-start gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-left transition enabled:hover:border-primary/40 enabled:active:scale-[.99] disabled:cursor-default;
+.ticket.is-fresh {
+  animation: ticket-fresh 1.2s ease-out 2;
 }
 
-.kds-qty {
-  @apply grid h-8 min-w-8 shrink-0 place-items-center rounded-lg bg-foreground px-1.5 text-base font-black text-background tabular-nums;
+@keyframes ticket-fresh {
+  50% { background: color-mix(in oklab, var(--primary) 16%, var(--background)); }
 }
-
-.kds-item-name {
-  @apply block text-base font-bold leading-snug text-foreground;
-}
-
-.kds-item-note {
-  @apply mt-1 block rounded-md bg-rose-500/15 px-2 py-0.5 text-sm font-black text-rose-700 dark:text-rose-300;
-}
-
-.kds-item-state {
-  @apply shrink-0 self-center rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground;
-}
-
-.kds-item.is-prep .kds-item-state {
-  @apply bg-amber-500/20 text-amber-700 dark:text-amber-300;
-}
-
-.kds-item.is-ready {
-  @apply border-emerald-500/40 bg-emerald-500/10;
-}
-
-.kds-item.is-ready .kds-item-state {
-  @apply bg-emerald-500 text-white;
-}
-
-.kds-item.is-done {
-  @apply opacity-50;
-}
-
-.kds-item.is-done .kds-item-name {
-  @apply line-through;
-}
-
-.kds-primary {
-  @apply h-14 w-full rounded-xl text-base font-black text-white transition active:translate-y-px disabled:cursor-wait disabled:opacity-60;
-  @apply focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2;
-}
-
-/* Botón según lo que toca hacer: empezar (ámbar), terminar (verde), entregar (azul) */
-.kds-primary.is-NEW { @apply bg-amber-700 hover:bg-amber-800 focus-visible:ring-amber-500/50; }
-.kds-primary.is-PREP { @apply bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-500/50; }
-.kds-primary.is-READY { @apply bg-sky-700 hover:bg-sky-800 focus-visible:ring-sky-500/50; }
 
 /* Para llevar / A domicilio: cambia cómo se empaca, se marca fuerte */
-.kds-type {
-  @apply rounded-md bg-foreground px-1.5 py-0.5 text-xs font-black text-background;
+.type-chip {
+  @apply rounded bg-foreground px-1.5 py-px font-semibold text-background;
 }
 
-.kds-added {
-  @apply ml-1.5 rounded bg-sky-500/15 px-1.5 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-300;
+.wait {
+  @apply py-0.5 font-bold tabular-nums whitespace-nowrap;
+  font-size: 1.125rem;
+}
+
+.wait.is-late {
+  @apply rounded-md bg-danger px-2 text-danger-foreground;
+}
+
+.more {
+  @apply grid h-8 w-8 place-items-center rounded-lg font-bold opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-current;
+  font-size: 1.25rem;
+}
+
+.ticket-progress {
+  @apply px-3.5 pb-2.5;
+}
+
+/* Lo que pide el cliente: recuadro, no color, para no confundirlo con una etapa ni con una demora */
+.note {
+  @apply mt-1 block w-fit rounded-md border-2 border-foreground px-2 font-bold text-foreground;
+  font-size: 0.9375rem;
+}
+
+.note.is-order {
+  @apply mx-3.5 mb-2.5 mt-0;
+}
+
+.dishes {
+  @apply px-3.5;
+}
+
+.dishes li {
+  @apply border-t border-border;
+}
+
+.dish {
+  @apply flex w-full items-start gap-2.5 py-2.5 text-left font-semibold;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+button.dish {
+  @apply cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-wait;
+  min-height: 3rem;
+}
+
+.qty {
+  @apply min-w-6 shrink-0 font-bold tabular-nums;
+}
+
+.dish-name {
+  @apply min-w-0 flex-1 break-words;
+}
+
+.dish.is-done .qty,
+.dish.is-done .dish-name {
+  @apply font-medium text-muted-foreground;
+}
+
+.dish-state,
+.modifiers {
+  @apply font-medium text-muted-foreground;
+  font-size: 0.875rem;
+}
+
+.modifiers {
+  @apply block;
+}
+
+.added {
+  @apply ml-1 inline-block rounded bg-muted px-1.5 font-semibold text-foreground;
+  font-size: 0.8125rem;
+}
+
+.check {
+  @apply relative shrink-0 rounded-full;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2.5px solid color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+}
+
+.dish.is-done .check {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.dish.is-done .check::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 0.4rem;
+  height: 0.75rem;
+  border: solid var(--success-foreground);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.check.is-busy {
+  @apply opacity-40;
+}
+
+/* Un solo color para lo que se toca: el texto dice qué hace */
+.next {
+  @apply mx-3.5 mt-1.5 mb-3.5 rounded-lg bg-primary text-center font-semibold text-primary-foreground transition-colors hover:bg-primary/90 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-60;
+  width: calc(100% - 1.75rem);
+  min-height: 3.25rem;
+  font-size: 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kds-card.is-fresh { animation: none; }
+  .ticket.is-fresh { animation: none; }
 }

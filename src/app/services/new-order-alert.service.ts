@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import { toast } from 'ngx-sonner';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
+import { orderPlace, unconfirmedItems } from 'src/app/core/utils/order-confirmation';
+import { OrderConfirmationService, confirmToastId } from './order-confirmation.service';
 import { PrintStationService } from './print-station.service';
 import { RestaurantRealtimeService } from './restaurant-realtime.service';
 
@@ -30,21 +32,25 @@ export class NewOrderAlertService {
   constructor(
     private realtime: RestaurantRealtimeService,
     private capabilities: CompanyCapabilitiesService,
-    private station: PrintStationService
+    private station: PrintStationService,
+    private confirmation: OrderConfirmationService
   ) {}
 
   /** Idempotente: el layout lo llama al entrar; solo se engancha una vez. */
   start(): void {
-    if (this.started || (!this.shouldAlert() && !this.station.available)) return;
+    if (this.started || (!this.shouldAlert() && !this.station.available && !this.capabilities.ordersNeedConfirmation)) return;
     this.started = true;
     this.station.reportStartup();
     this.baseTitle = document.title;
     this.realtime.activate();
     this.realtime.events$.subscribe((event) => {
+      if (event.event_type.startsWith('order.')) this.onConfirmation(event.action, event.data);
       if (event.event_type === 'order.created') this.onOrderCreated(event.data);
       else if (event.event_type === 'order.updated' && event.action === 'items_added') this.onItemsAdded(event.data);
       else if (event.event_type === 'order.updated' && event.action === 'item_voided') this.onItemVoided(event.data);
     });
+    // Mientras quede un pedido sin confirmar, cocina no sabe que existe: se insiste cada minuto.
+    this.confirmation.reminder$.subscribe(() => this.playSound());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.clearTitleBadge(); });
     window.addEventListener('focus', () => this.clearTitleBadge());
     // El navegador solo permite audio tras un gesto: el primero habilita el sonido.
@@ -77,6 +83,46 @@ export class NewOrderAlertService {
       && this.capabilities.hasPermission('billing.create');
   }
 
+  /** Pedidos «Por confirmar»: a Caja le llega para confirmarlo; al mesero, lo que Caja decidió. */
+  private onConfirmation(action: string, order: any): void {
+    const name = String(order?.name || '').trim();
+    if (!name) return;
+    const toastId = confirmToastId(name);
+    const pending = unconfirmedItems(order);
+    if (!pending.length) toast.dismiss(toastId);
+
+    if (this.confirmation.available) {
+      if (!pending.length || (action !== 'created' && action !== 'items_pending')) return;
+      const key = `${name}?${pending.map((row) => row.name).join(',')}`;
+      if (this.seen.has(key)) return;
+      this.seen.add(key);
+      const count = pending.reduce((sum, row) => sum + (Number(row?.qty) || 0), 0);
+      this.playSound();
+      this.addTitleBadge();
+      toast.warning(`Por confirmar · ${orderPlace(order)}`, {
+        id: toastId,
+        description: [order?.waiter_name || order?.waiter, `${count} ${count === 1 ? 'producto' : 'productos'}`].filter(Boolean).join(' · '),
+        duration: ALERT_DURATION_MS,
+        action: { label: 'Confirmar', onClick: () => this.confirmation.confirm(order) },
+        cancel: { label: 'Revisar', onClick: () => this.confirmation.openDialog(name) },
+      });
+      return;
+    }
+
+    const me = this.currentUserEmail();
+    if (!me || String(order?.waiter || '').toLowerCase() !== me) return;
+    if (action === 'items_rejected') {
+      const items = (order?.rejected_items || []).map((row: any) => `${row.qty} × ${row.item_name}`).join(', ');
+      this.playSound();
+      toast.error(`Caja no aceptó · ${orderPlace(order)}`, {
+        description: [items, order?.reject_reason].filter(Boolean).join(': '),
+        duration: ALERT_DURATION_MS,
+      });
+    } else if (order?.confirmed_by) {
+      toast.success(`Caja confirmó · ${orderPlace(order)}`, { duration: 8000 });
+    }
+  }
+
   private onOrderCreated(order: any): void {
     const name = String(order?.name || '').trim();
     if (!name || this.seen.has(name)) return;
@@ -87,7 +133,8 @@ export class NewOrderAlertService {
     const autoPrint = this.station.autoPrintActive;
     // Lo que crea el propio usuario (POS de Caja) no necesita aviso.
     const me = this.currentUserEmail();
-    if (!this.shouldAlert() || (me && String(order?.waiter || '').toLowerCase() === me)) {
+    // Lo confirmado por Caja ya se avisó cuando llegó: aquí solo falta la comanda.
+    if (!this.shouldAlert() || order?.confirmed_by || (me && String(order?.waiter || '').toLowerCase() === me)) {
       if (autoPrint) this.printQuietly(name, false, name, where);
       return;
     }
@@ -136,7 +183,7 @@ export class NewOrderAlertService {
     const where = order?.table_name || order?.table ? `Mesa ${order.table_name || order.table}` : (order?.alias || 'Sin mesa');
     const autoPrint = this.station.autoPrintActive;
     const me = this.currentUserEmail();
-    if (!this.shouldAlert() || (me && String(order?.added_by || '').toLowerCase() === me)) {
+    if (!this.shouldAlert() || order?.confirmed_by || (me && String(order?.added_by || '').toLowerCase() === me)) {
       if (autoPrint) this.printQuietly(name, true, key, where);
       return;
     }

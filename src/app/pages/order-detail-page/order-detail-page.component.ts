@@ -11,9 +11,12 @@ import { EcuadorTimePipe } from 'src/app/core/pipes/ecuador-time-pipe.pipe';
 import { PrintService } from 'src/app/services/print.service';
 import { PrintStationService } from 'src/app/services/print-station.service';
 import { environment } from 'src/environments/environment';
+import { OrderConfirmationService } from 'src/app/services/order-confirmation.service';
+import { UNCONFIRMED_STATUS, isWaitingConfirmation, unconfirmedItems } from 'src/app/core/utils/order-confirmation';
 import { OrdersService } from 'src/app/services/orders.service';
 import { OrderSplitService } from 'src/app/services/order-split.service';
 import { OrderSplitRow, SplitOrderPayload } from 'src/app/services/order-split.types';
+import { CancelOrderDialogComponent } from 'src/app/shared/components/cancel-order-dialog/cancel-order-dialog.component';
 import { ForceCloseDialogComponent } from 'src/app/shared/components/force-close-dialog/force-close-dialog.component';
 import { VoidItemDialogComponent, VoidItemTarget } from 'src/app/shared/components/void-item-dialog/void-item-dialog.component';
 import { SplitOrderDialogComponent } from './components/split-order-dialog/split-order-dialog.component';
@@ -21,7 +24,7 @@ import { OrderSplitsTableComponent } from './components/order-splits-table/order
 import { PaymentsService } from 'src/app/services/payments.service';
 import { PosCustomerPickerComponent } from 'src/app/pages/pos/pos-caja/ui/pos-customer-picker.component';
 import { AlertService } from 'src/app/core/services/alert.service';
-import { InvoicePaymentPayload, isPaymentMethodAlreadySelected, isTransferPayment, PAYMENT_REFERENCE_MAX_LENGTH, roundMoney, validatePaymentsTotal } from 'src/app/shared/utils/payment.utils';
+import { InvoicePaymentPayload, isPaymentMethodAlreadySelected, isTransferPayment, PAYMENT_REFERENCE_MAX_LENGTH, validatePaymentsTotal } from 'src/app/shared/utils/payment.utils';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
 import { RestaurantRealtimeEvent, RestaurantRealtimeService } from 'src/app/services/restaurant-realtime.service';
 import { DecimalInputDirective } from 'src/app/shared/directives/decimal-input.directive';
@@ -64,6 +67,7 @@ type OrderItem = {
     PosCustomerPickerComponent,
     OrderSplitsTableComponent,
     ForceCloseDialogComponent,
+    CancelOrderDialogComponent,
     VoidItemDialogComponent
   ],
   templateUrl: './order-detail-page.component.html',
@@ -114,6 +118,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     private alertService: AlertService,
     private capabilities: CompanyCapabilitiesService,
     private restaurantRealtime: RestaurantRealtimeService,
+    private confirmation: OrderConfirmationService,
   ) { }
 
   ngOnInit(): void {
@@ -121,6 +126,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.restaurantRealtime.activate();
     this.realtimeSub.add(this.restaurantRealtime.events$.subscribe((event) => this.applyRealtimeEvent(event, id)));
+    this.realtimeSub.add(this.confirmation.resolved$.subscribe((name) => { if (name === id) this.fetch(id); }));
     this.fetch(id);
     this.loadPaymentMethods();
   }
@@ -141,7 +147,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       if (String(relatedOrder || '').trim() === String(orderName).trim()) this.loadOrderSplits();
       return;
     }
-    if (event.event_type !== 'order.created' && event.event_type !== 'order.updated') return;
+    if (!['order.created', 'order.updated', 'order.pending'].includes(event.event_type)) return;
     if (String(event.data?.name || '').trim() !== String(orderName).trim()) return;
     const incoming = event.data || {};
     this.order = { ...(this.order || {}), ...incoming };
@@ -155,6 +161,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     this.orderSplits = [];
     this.splitRemainingItems = [];
     this.splitsLoaded = false;
+    this.correctingPayment = false;
     this.ordersSvc.getById(id).subscribe({
       next: (res: any) => {
         this.order = res?.message?.data || res?.data || null;
@@ -429,6 +436,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
 
   get canShowCreateInvoice(): boolean {
     return !!this.order?.name
+      && !this.unconfirmedCount
       && !this.isCancelled
       && !this.isLocked
       && this.capabilities.isEnabled('orders')
@@ -598,6 +606,28 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     return this.round2(this.normalizeOrderPayments(this.order?.payments || []).reduce((acc, p) => acc + p.amount, 0));
   }
 
+  /** Pagos guardados, para mostrarlos cuando la orden ya se cobró. */
+  get savedPayments(): any[] {
+    return this.normalizeOrderPayments(this.order?.payments || []);
+  }
+
+  get savedPaymentsLabel(): string {
+    return this.savedPayments.map((p) => `${this.paymentLabel(p)} $${this.safeNumber(p.amount, 0).toFixed(2)}`).join(' y ');
+  }
+
+  /** Nombre que ve la persona («Efectivo»), no el identificador del catálogo («CASH»). */
+  paymentLabel(payment: any): string {
+    const method = this.paymentMethods.find((item: any) => item?.name === payment?.payment_method);
+    return method?.description || payment?.payment_method || '';
+  }
+
+  /** Orden cobrada: se abre el selector solo si pide «Corregir forma de pago». */
+  correctingPayment = false;
+
+  get showPaymentForm(): boolean {
+    return !this.itemsLockedByPayment || this.correctingPayment;
+  }
+
   /** El inventario ya se descontó: productos, cantidades y precios quedan fijos (cliente, notas y pagos sí). */
   get itemsLockedByStock(): boolean {
     return !!this.order?.stock_consumed;
@@ -701,6 +731,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     this.orderPayments = this.normalizeOrderPayments(this.order?.payments || []);
     this.hydrateOrderItems(this.order);
     this.showCustomerPicker = false;
+    this.correctingPayment = false;
   }
 
   printAndClose(kind: 'comanda' | 'recibo' | 'factura'): void {
@@ -769,7 +800,8 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       });
   }
 
-  invoiceSplit(row: OrderSplitRow): void {
+  /** Cobra y factura una subcuenta con la forma de pago que confirmó quien cobra. */
+  invoiceSplit({ row, payments }: { row: OrderSplitRow; payments: InvoicePaymentPayload[] }): void {
     if (!row?.name || this.splitActionLoadingName || this.splitDeleteLoadingName) return;
     if (!this.canInvoiceSplit) {
       toast.error('No tiene permisos para facturar una cuenta dividida.');
@@ -784,11 +816,8 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const payments = this.getValidatedSplitPayments(row);
-    if (!payments) return;
-
     this.splitActionLoadingName = row.name;
-    this.orderSplitSvc.createAndEmitFromSplit(row.name, payments)
+    this.orderSplitSvc.emitInvoiceForSplit(row.name, payments)
       .pipe(finalize(() => { this.splitActionLoadingName = ''; }))
       .subscribe({
         next: (response: any) => {
@@ -902,22 +931,6 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
         toast.error(this.extractBackendError(e));
       }
     });
-  }
-
-  private getValidatedSplitPayments(row: OrderSplitRow): InvoicePaymentPayload[] | null {
-    const total = roundMoney(row?.total ?? row?.sri?.grand_total ?? 0);
-    const payments: InvoicePaymentPayload[] = (row?.payments || []).map((payment: any) => ({
-      formas_de_pago: String(payment?.formas_de_pago || payment?.payment_method || payment?.method || '').trim(),
-      monto: roundMoney(payment?.monto ?? payment?.amount)
-    }));
-
-    const validationError = validatePaymentsTotal(payments, total);
-    if (validationError) {
-      toast.error(validationError);
-      return null;
-    }
-
-    return payments;
   }
 
   private mapSplitsResponse(res: any): { splits: OrderSplitRow[]; remaining: any[] } {
@@ -1258,14 +1271,32 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     return !!active && (!business || business === active);
   }
 
+  /** Productos de un mesero que Caja todavía no confirma: hasta entonces la orden no se cobra ni se divide. */
+  get unconfirmedCount(): number {
+    return unconfirmedItems(this.order).length;
+  }
+
+  /** Nada enviado aún: ni comanda ni avance de cocina. */
+  get isWaitingConfirmation(): boolean {
+    return isWaitingConfirmation(this.order);
+  }
+
+  get canConfirmOrder(): boolean {
+    return this.unconfirmedCount > 0 && this.confirmation.available;
+  }
+
+  reviewOrder(): void {
+    this.confirmation.openDialog(this.order?.name);
+  }
+
   get canCloseOrder(): boolean {
     const status = this.normalizeStatus(this.order?.status);
-    return !!this.order?.name && !this.isLocked && this.capabilities.hasPermission('restaurant.orders.update')
+    return !!this.order?.name && !this.unconfirmedCount && !this.isLocked && this.capabilities.hasPermission('restaurant.orders.update')
       && (status.includes('prepar') || status.includes('lista'));
   }
 
   get canStartPreparation(): boolean {
-    return !!this.order?.name && !this.isLocked && this.capabilities.isEnabled('kitchen')
+    return !!this.order?.name && !this.isWaitingConfirmation && !this.isLocked && this.capabilities.isEnabled('kitchen')
       && this.capabilities.hasPermission('restaurant.orders.update')
       && this.normalizeStatus(this.order?.status).includes('ingres');
   }
@@ -1350,7 +1381,8 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
   }
 
   canVoidItem(item: OrderItem): boolean {
-    return this.canVoidItems && !!item.rowName && (this.orderItems.length > 1 || item.quantity > 1);
+    // Lo que espera a Caja se rechaza desde «Pedidos por confirmar».
+    return this.canVoidItems && !!item.rowName && item.kitchenStatus !== UNCONFIRMED_STATUS && (this.orderItems.length > 1 || item.quantity > 1);
   }
 
   voidTarget: VoidItemTarget | null = null;
@@ -1397,7 +1429,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
   }
 
   kitchenStatusClass(status?: string): string {
-    if (status === 'En preparacion') return 'tone-warn';
+    if (status === 'En preparacion' || status === UNCONFIRMED_STATUS) return 'tone-warn';
     if (status === 'Listo' || status === 'Entregado') return 'tone-ok';
     return 'tone-info';
   }
@@ -1405,7 +1437,8 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
   /** Avance de cocina sobre lo vigente; vacío si el negocio no usa cocina o la orden ya terminó. */
   get kitchenSummary(): { label: string; cls: string } | null {
     if (!this.kitchenEnabled || !this.isActiveOrder || !this.orderItems.length) return null;
-    const statuses = this.orderItems.map(it => it.kitchenStatus || 'Pendiente');
+    const statuses = this.orderItems.map(it => it.kitchenStatus || 'Pendiente').filter(st => st !== UNCONFIRMED_STATUS);
+    if (!statuses.length) return null;
     const ready = statuses.filter(st => st === 'Listo' || st === 'Entregado').length;
     if (ready === statuses.length) return { label: 'Cocina: lista', cls: 'tone-ok' };
     if (ready || statuses.includes('En preparacion')) {
@@ -1426,10 +1459,22 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
     return { label: 'Cuenta: por cobrar', cls: 'tone-warn' };
   }
 
+  /** Se ofrece cancelar: orden abierta y sin factura propia ni de una subcuenta. */
   get canCancelOrder(): boolean {
-    const status = this.normalizeStatus(this.order?.status);
-    return !!this.order?.name && !this.isLocked && this.capabilities.hasPermission('restaurant.orders.update')
-      && (status.includes('ingres') || status.includes('prepar') || status.includes('lista'));
+    return !!this.order?.name && !this.isLocked && !this.invoicedSplitsCount && this.isActiveOrder
+      && this.capabilities.hasPermission('restaurant.orders.update');
+  }
+
+  /** Ya cobrada: cancelar quita el cobro de Caja, así que solo Administrador y Gerente. */
+  get cancelNeedsManager(): boolean {
+    return this.itemsLockedByPayment && !this.capabilities.hasPermission('restaurant.orders.cancel_paid');
+  }
+
+  showCancelDialog = false;
+
+  onOrderCancelled(): void {
+    this.showCancelDialog = false;
+    if (this.order?.name) this.fetch(this.order.name);
   }
 
   get isCancelled(): boolean {
@@ -1441,7 +1486,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
   }
 
   get canCreateSplit(): boolean {
-    return this.supportsSplits && ['MESERO', 'CAJERO', 'GERENTE', 'ADMINISTRADOR'].includes(this.currentBusinessRole);
+    return this.supportsSplits && !this.unconfirmedCount && ['MESERO', 'CAJERO', 'GERENTE', 'ADMINISTRADOR'].includes(this.currentBusinessRole);
   }
 
   get canInvoiceSplit(): boolean {
@@ -1468,7 +1513,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * «Iniciar preparación» / «Marcar lista». Con cocina se mueven los platos (como en la pantalla de
+   * «Empezar a preparar» / «Marcar listo». Con cocina se mueven los platos (como en la pantalla de
    * cocina) y la orden sigue sola; cambiar solo la orden dejaba los platos «Pendiente» en cocina.
    */
   advanceKitchen(target: 'En preparacion' | 'Listo'): void {
@@ -1491,7 +1536,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       });
   }
 
-  setOrderStatus(status: 'Preparacion' | 'Lista' | 'Cancelada'): void {
+  setOrderStatus(status: 'Preparacion' | 'Lista'): void {
     if (!this.order?.name || this.closingOrder || !this.capabilities.hasPermission('restaurant.orders.update')) {
       if (!this.capabilities.hasPermission('restaurant.orders.update')) toast.error('No tienes permisos para actualizar órdenes.');
       return;
@@ -1505,7 +1550,7 @@ export class OrderDetailPageComponent implements OnInit, OnDestroy {
       .pipe(finalize(() => this.closingOrder = false))
       .subscribe({
         next: () => {
-          toast.success(status === 'Cancelada' ? 'Orden cancelada.' : `Orden marcada como ${status === 'Preparacion' ? 'en preparación' : 'lista'}.`);
+          toast.success(`Orden marcada como ${status === 'Preparacion' ? 'en preparación' : 'lista'}.`);
           window.dispatchEvent(new CustomEvent('facturada:restaurant-data-changed'));
           this.fetch(this.order.name);
         },

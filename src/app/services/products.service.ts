@@ -4,8 +4,11 @@ import { environment } from 'src/environments/environment';
 import { API_ENDPOINT } from '../core/constants/api.constants';
 import { REQUIRE_AUTH } from '../core/interceptor/auth-context';
 import { CompanyCapabilitiesService } from '../core/services/company-capabilities.service';
-import { map, throwError, timeout } from 'rxjs';
+import { EMPTY, expand, map, reduce, throwError, timeout } from 'rxjs';
 import { frappeData, frappeList } from '../core/utils/frappe-response';
+
+/** Máximo que devuelve el backend por página de productos. */
+const CATALOG_PAGE_SIZE = 500;
 
 @Injectable({ providedIn: 'root' })
 export class ProductsService {
@@ -21,6 +24,11 @@ export class ProductsService {
   //   });
   // }
 
+  /**
+   * Con `limit` devuelve esa página (respuesta con `total` y `has_next`). Sin `limit` devuelve el
+   * catálogo completo como arreglo, leyendo todas las páginas: POS y Facturar buscan y filtran en
+   * pantalla, así que un producto que no llega aquí no se podría vender.
+   */
   getAll(
     isactive: number | null = 1,
     limit?: number,
@@ -43,9 +51,6 @@ export class ProductsService {
       if (isactive !== undefined && isactive !== null) {
         params = params.set('isactive', isactive.toString());
       }
-      if (limit !== undefined) {
-        params = params.set('limit', String(limit)).set('offset', String(offset));
-      }
       if (search.trim()) params = params.set('search', search.trim());
       if (status) params = params.set('status', status);
       if (category) params = params.set('category', category);
@@ -57,34 +62,44 @@ export class ProductsService {
         : this.withWarehouse(params);
       const url = `${this.apiUrl}${API_ENDPOINT.FacturadaLite}.get_productos`;
 
-      const request$ = this.http.get(url, {
+      const page = (pageLimit: number, pageOffset: number) => this.http.get(url, {
         context: new HttpContext().set(REQUIRE_AUTH, true),
-        params,
-      });
-      return request$.pipe(map((res: any) => {
-        const message = res?.message ?? res ?? {};
-        const rawData = message?.data;
-        const rows = (Array.isArray(rawData)
-          ? rawData
-          : (Array.isArray(rawData?.data) ? rawData.data : frappeList<any>(res)))
-          .map((item:any) => this.fromLiteProduct(item));
-        if (limit === undefined) return rows;
-        const totalValue = Number(message?.total ?? message?.total_count ?? message?.count ?? rawData?.total ?? res?.total);
-        const total = Number.isFinite(totalValue) && totalValue >= 0 ? totalValue : rows.length;
-        const hasNext = message?.has_next ?? message?.hasNext ?? (offset + rows.length < total);
-        return {
-          ...res,
-          message: {
-            ...message,
-            data: rows,
-            total,
-            limit: Number(message?.limit ?? limit),
-            offset: Number(message?.offset ?? offset),
-            has_next: Boolean(hasNext)
-          }
-        };
-      }));
+        params: params.set('limit', String(pageLimit)).set('offset', String(pageOffset)),
+      }).pipe(map((res: any) => this.readProductPage(res, pageLimit, pageOffset)));
+
+      if (limit !== undefined) return page(limit, offset);
+
+      return page(CATALOG_PAGE_SIZE, offset).pipe(
+        expand((res: any) => {
+          const { data, has_next, offset: pageOffset } = res.message;
+          return has_next && data.length ? page(CATALOG_PAGE_SIZE, pageOffset + data.length) : EMPTY;
+        }),
+        reduce((rows: any[], res: any) => rows.concat(res.message.data), [])
+      );
     }
+
+  private readProductPage(res: any, limit: number, offset: number): any {
+    const message = res?.message ?? res ?? {};
+    const rawData = message?.data;
+    const rows = (Array.isArray(rawData)
+      ? rawData
+      : (Array.isArray(rawData?.data) ? rawData.data : frappeList<any>(res)))
+      .map((item:any) => this.fromLiteProduct(item));
+    const totalValue = Number(message?.total ?? message?.total_count ?? message?.count ?? rawData?.total ?? res?.total);
+    const total = Number.isFinite(totalValue) && totalValue >= 0 ? totalValue : rows.length;
+    const hasNext = message?.has_next ?? message?.hasNext ?? (offset + rows.length < total);
+    return {
+      ...res,
+      message: {
+        ...message,
+        data: rows,
+        total,
+        limit: Number(message?.limit ?? limit),
+        offset: Number(message?.offset ?? offset),
+        has_next: Boolean(hasNext)
+      }
+    };
+  }
 
   /**
    * Variantes de un producto principal (`get_producto_variantes`). Se lee de

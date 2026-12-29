@@ -1,18 +1,74 @@
 @reference '../../../../../styles.css';
 
-.action-btn {
-  @apply inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40;
+.orders {
+  @apply w-full table-fixed border-collapse text-left;
 }
 
-.icon-action {
-  @apply grid h-9 w-9 place-items-center rounded-lg border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40;
+.orders tbody tr {
+  @apply cursor-pointer border-b border-border align-middle transition-colors hover:bg-muted/40;
+}
+
+.orders tbody tr.is-fresh {
+  @apply bg-primary/5;
+}
+
+.orders td {
+  @apply py-2.5 pr-3;
+  font-size: 0.9375rem; /* aquí y no en la tabla: la densidad compacta global fija las tablas en 12 px */
+}
+
+.w-order { width: 25%; }
+.w-wait { width: 6.5rem; }
+.w-total { width: 6.5rem; }
+.w-actions { width: 21rem; }
+.col-total { @apply text-right font-bold tabular-nums text-foreground; }
+.orders td.col-actions { @apply pr-0; }
+
+.headline {
+  @apply block max-w-full truncate text-left font-bold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-primary;
+  font-size: 1.0625rem;
+}
+
+.meta {
+  @apply mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground;
+  font-size: 0.8125rem;
+}
+
+/* Para llevar / A domicilio */
+.type-chip {
+  @apply rounded bg-foreground px-1.5 py-px font-semibold text-background;
+}
+
+.invoice-chip {
+  @apply rounded px-1.5 py-px font-semibold;
+}
+
+.confirm-chip {
+  @apply mt-1 inline-block rounded bg-warning-500/15 px-1.5 py-px font-semibold text-warning-700;
+  font-size: 0.8125rem;
+}
+
+.wait {
+  @apply font-bold tabular-nums whitespace-nowrap text-foreground;
+}
+
+.wait.is-late {
+  @apply rounded-md bg-danger px-2 py-0.5 text-danger-foreground;
+}
+
+.action-btn {
+  @apply inline-flex h-10 items-center justify-center rounded-lg border border-border bg-background px-3 font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+  font-size: 0.875rem;
+}
+
+.action-btn.is-primary {
+  @apply border-primary bg-primary text-primary-foreground hover:bg-primary/90;
 }
 
 .action-btn:disabled {
   @apply cursor-wait opacity-60;
 }
 
-/* Para llevar / A domicilio */
-.type-chip {
-  @apply rounded bg-foreground px-1.5 py-px text-xs font-bold text-background;
+.icon-action {
+  @apply grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
 }

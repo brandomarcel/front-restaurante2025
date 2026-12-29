@@ -17,7 +17,7 @@
         <div *ngIf="isAddMode" class="min-w-0 flex-1">
           <p class="text-[10px] font-bold uppercase tracking-wide text-primary">Agregando a la orden</p>
           <p class="truncate text-sm font-black text-foreground">#{{ addToOrder }}</p>
-          <p class="text-[11px] text-muted-foreground">Cocina verá solo lo nuevo; lo ya pedido no cambia.</p>
+          <p class="text-[11px] text-muted-foreground">{{ needsConfirmation ? 'Caja confirma solo lo nuevo; lo ya pedido no cambia.' : 'Cocina verá solo lo nuevo; lo ya pedido no cambia.' }}</p>
         </div>
         <div *ngIf="!isAddMode" class="min-w-0 flex-1">
           <p class="text-[10px] font-bold uppercase tracking-wide text-primary">Mesa / alias</p>
@@ -405,7 +405,7 @@
             class="h-12 w-full rounded-xl bg-primary px-4 text-sm font-black text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
             [disabled]="isSubmittingOrder"
             (click)="saveOrderMesero()">
-            {{ isSubmittingOrder ? 'Enviando...' : (isAddMode ? 'Agregar a la orden' : 'Enviar comanda') }}
+            {{ isSubmittingOrder ? 'Enviando...' : (needsConfirmation ? 'Enviar a Caja' : (isAddMode ? 'Agregar a la orden' : 'Enviar comanda')) }}
           </button>
         </div>
       </div>

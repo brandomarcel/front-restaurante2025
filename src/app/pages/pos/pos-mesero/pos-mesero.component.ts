@@ -1,6 +1,8 @@
-import { Component, HostListener, Input, OnInit, ViewChild } from '@angular/core';
+import { Component, HostListener, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { CartService } from '../services/cart.service';
+import { StockRefreshService } from '../services/stock-refresh.service';
+import { LiveStock, StockBalance } from 'src/app/shared/utils/live-stock.utils';
 import { LineNoteEditorComponent } from '../ui/line-note-editor.component';
 import { ProductsService } from 'src/app/services/products.service';
 import { CategoryService } from 'src/app/services/category.service';
@@ -12,8 +14,8 @@ import { toast } from 'ngx-sonner';
 import { AlertService } from 'src/app/core/services/alert.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
-import { recipePortions, canSellProduct, getAvailableStock, getInventoryUnit, hasInventoryControl, isLowStockProduct, isOutOfStockProduct, toInventoryNumber } from 'src/app/shared/utils/inventory.utils';
+import { finalize, Subject, Subscription, takeUntil } from 'rxjs';
+import { recipePortions, getInventoryUnit, hasInventoryControl, isLowStockProduct, isOutOfStockProduct, stockLimitMessage, toInventoryNumber } from 'src/app/shared/utils/inventory.utils';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
 import { ProductVariantPickerComponent } from 'src/app/shared/components/product-variant-picker/product-variant-picker.component';
 import { ProductSearchModalComponent } from 'src/app/shared/components/product-search-modal/product-search-modal.component';
@@ -29,7 +31,7 @@ type OrderType = 'Servirse' | 'Llevar' | 'Domicilio';
   templateUrl: './pos-mesero.component.html',
   styles: [':host { display: block; height: 100%; min-height: 0; }']
 })
-export class PosMeseroComponent implements OnInit {
+export class PosMeseroComponent implements OnInit, OnDestroy {
   @ViewChild('productVariantPicker') productVariantPicker!: ProductVariantPickerComponent;
   @ViewChild(ProductSearchModalComponent) productSearchModal?: ProductSearchModalComponent;
   @Input() selectedTableId = '';
@@ -57,6 +59,13 @@ export class PosMeseroComponent implements OnInit {
   isLoadingProducts = false;
   private readonly favoritesStorageKey = 'pos_mesero_favorites_v1';
   private favoriteProductKeys = new Set<string>();
+  private readonly destroy$ = new Subject<void>();
+  /** Cuándo se leyó el stock por última vez (ms). */
+  private stockLoadedAt = 0;
+  /** Lecturas en curso: una nueva descarta la anterior para que una respuesta lenta no pise el stock reciente. */
+  private catalogRead?: Subscription;
+  private flatRead?: Subscription;
+  private readonly liveStock = new LiveStock();
 
   constructor(
     public cartService: CartService,
@@ -68,7 +77,8 @@ export class PosMeseroComponent implements OnInit {
     private router: Router,
     private capabilities: CompanyCapabilitiesService,
     private printService: PrintService,
-    private printStation: PrintStationService
+    private printStation: PrintStationService,
+    private stockWatcher?: StockRefreshService
   ) {}
 
   get isAddMode(): boolean {
@@ -78,6 +88,11 @@ export class PosMeseroComponent implements OnInit {
   /** Salida del modo agregar: vuelve al detalle de la orden. */
   backToOrder(): void {
     void this.router.navigate(['/dashboard/orders', this.addToOrder]);
+  }
+
+  /** Los pedidos de este mesero los confirma Caja (marcado en Usuarios). */
+  get needsConfirmation(): boolean {
+    return this.capabilities.ordersNeedConfirmation;
   }
 
   get hasTables(): boolean {
@@ -129,6 +144,14 @@ export class PosMeseroComponent implements OnInit {
     this.loadFavorites();
     this.loadProducts();
     this.loadCategories();
+    this.watchStock();
+  }
+
+  ngOnDestroy(): void {
+    this.catalogRead?.unsubscribe();
+    this.flatRead?.unsubscribe();
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   get totalItems(): number {
@@ -176,12 +199,16 @@ export class PosMeseroComponent implements OnInit {
   }
 
   loadProducts(): void {
+    this.stockLoadedAt = Date.now();
+    this.liveStock.readStarted();
     this.isLoadingProducts = true;
-    this.productsService.getAll(1).pipe(
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.productsService.getAll(1).pipe(
       finalize(() => this.isLoadingProducts = false)
     ).subscribe({
       next: (res: any) => {
         this.products = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
         this.applyFilters();
       },
       error: (error: any) => {
@@ -199,9 +226,13 @@ export class PosMeseroComponent implements OnInit {
    * (Ctrl+K): el grid de tarjetas sigue mostrando agrupadores, sin cambios.
    */
   private loadProductsFlat(): void {
-    this.productsService.getAll(1, undefined, 0, '', undefined, undefined, false, true).subscribe({
+    this.flatRead?.unsubscribe();
+    this.flatRead = this.productsService.getAll(1, undefined, 0, '', undefined, undefined, false, true).subscribe({
       next: (res: any) => {
         this.productsFlat = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
+        // La lista plana trae cada variante: sirve para poner al día lo que ya está en el carrito.
+        this.cartService.syncStock(this.productsFlat);
       },
       error: () => undefined
     });
@@ -386,9 +417,14 @@ export class PosMeseroComponent implements OnInit {
         this.spinner.hide();
       })
     ).subscribe({
-      next: () => {
+      next: (response: any) => {
         window.dispatchEvent(new CustomEvent('facturada:restaurant-data-changed'));
         this.cartService.clear();
+        if (response?.message?.pending_confirmation) {
+          toast.info('Enviado a Caja. Te avisamos cuando lo confirme.');
+          this.backToOrder();
+          return;
+        }
         const canPrint = this.capabilities.hasPermission('billing.create');
         const addedTo = this.addToOrder;
         toast.success('Productos agregados. Cocina ya los ve.', canPrint ? {
@@ -400,7 +436,7 @@ export class PosMeseroComponent implements OnInit {
         } : undefined);
         this.backToOrder();
       },
-      error: () => { }
+      error: () => this.refreshProductsSilently()
     });
   }
 
@@ -462,7 +498,8 @@ export class PosMeseroComponent implements OnInit {
       })
     ).subscribe({
       next: (response: any) => {
-        toast.success('Orden creada correctamente');
+        if (response?.message?.pending_confirmation) toast.info('Pedido enviado a Caja. Te avisamos cuando lo confirme.');
+        else toast.success('Orden creada correctamente');
         this.refreshProductsSilently();
         window.dispatchEvent(new CustomEvent('facturada:restaurant-data-changed'));
         this.resetOrderForm();
@@ -472,7 +509,8 @@ export class PosMeseroComponent implements OnInit {
         }
       },
       // OrdersService centraliza el mensaje del backend y normaliza HTTP 403.
-      error: () => { }
+      // Si fue por stock, la pantalla debe mostrar el que hay de verdad.
+      error: () => this.refreshProductsSilently()
     });
   }
 
@@ -517,18 +555,7 @@ export class PosMeseroComponent implements OnInit {
   }
 
   getStockLimitMessage(product: any): string {
-    const productName = product?.nombre || product?.name || 'Producto';
-    if (!this.hasInventory(product)) {
-      return `${productName} no se puede agregar.`;
-    }
-
-    if (!canSellProduct(product)) {
-      return `${productName} está agotado y no se puede agregar.`;
-    }
-
-    const currentQty = this.getCartQuantityForProduct(product);
-    const available = getAvailableStock(product);
-    return `Stock insuficiente para ${productName}. Disponible: ${available} ${getInventoryUnit(product)}. En venta: ${currentQty}.`;
+    return stockLimitMessage(product, this.getCartQuantityForProduct(product));
   }
 
   private buildEcuadorIsoDate(): string {
@@ -601,13 +628,39 @@ export class PosMeseroComponent implements OnInit {
     return String(product?.name || product?.id || product?.codigo || product?.nombre || '').trim();
   }
 
+  /** Vuelve a leer el stock sin bloquear la pantalla. */
   private refreshProductsSilently(): void {
-    this.productsService.getAll(1).subscribe({
+    // El picker cachea las variantes por producto; sin esto, volver a elegir
+    // el mismo producto seguiría mostrando el stock de antes de la venta.
+    this.productVariantPicker?.clearCache();
+    this.stockLoadedAt = Date.now();
+    this.liveStock.readStarted();
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.productsService.getAll(1).subscribe({
       next: (res: any) => {
         this.products = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
         this.applyFilters();
-      }
+      },
+      error: () => undefined
     });
     this.loadProductsFlat();
+  }
+
+  /** Saldos avisados en vivo (ventas de otro equipo, entradas); relee si no bastan o si los datos son viejos. */
+  private watchStock(): void {
+    this.stockWatcher?.changes(() => this.stockLoadedAt, (balances) => this.applyLiveStock(balances))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.stockWatcher?.isNeeded(this.products)) this.refreshProductsSilently();
+      });
+  }
+
+  private applyLiveStock(balances: StockBalance[]): boolean {
+    const complete = this.liveStock.receive(balances, this.products, this.productsFlat);
+    this.productVariantPicker?.clearCache();
+    this.cartService.syncStock(this.productsFlat);
+    this.applyFilters();
+    return complete;
   }
 }

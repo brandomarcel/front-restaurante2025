@@ -1,12 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { OrderSplitRow } from 'src/app/services/order-split.types';
+import { InvoicePaymentPayload } from 'src/app/shared/utils/payment.utils';
+import { SplitChargeComponent } from '../split-charge/split-charge.component';
 import { PosCustomerPickerComponent } from 'src/app/pages/pos/pos-caja/ui/pos-customer-picker.component';
 
 @Component({
   selector: 'app-order-splits-table',
   standalone: true,
-  imports: [CommonModule, PosCustomerPickerComponent],
+  imports: [CommonModule, PosCustomerPickerComponent, SplitChargeComponent],
   templateUrl: './order-splits-table.component.html'
 })
 export class OrderSplitsTableComponent {
@@ -17,7 +19,8 @@ export class OrderSplitsTableComponent {
   @Input() orderGrandTotal = 0;
   @Input() canInvoice = false;
   @Input() canDelete = false;
-  @Output() invoiceSplit = new EventEmitter<OrderSplitRow>();
+  @Input() paymentMethods: any[] = [];
+  @Output() invoiceSplit = new EventEmitter<{ row: OrderSplitRow; payments: InvoicePaymentPayload[] }>();
   @Output() deleteSplit = new EventEmitter<OrderSplitRow>();
   @Output() viewInvoice = new EventEmitter<string>();
   @Input() canChangeCustomer = false;
@@ -26,12 +29,19 @@ export class OrderSplitsTableComponent {
   /** Subcuenta cuyo cliente se está eligiendo. */
   editingCustomerSplit = '';
   expandedSplitName = '';
+  /** Subcuenta a la que se le está preguntando cómo paga. */
+  chargingSplit = '';
 
-  onInvoice(row: OrderSplitRow | null | undefined): void {
+  toggleCharge(row: OrderSplitRow): void {
+    this.editingCustomerSplit = '';
+    this.chargingSplit = this.chargingSplit === row?.name ? '' : (row?.name || '');
+  }
+
+  onCharge(row: OrderSplitRow | null | undefined, payments: InvoicePaymentPayload[]): void {
     if (!row?.name) return;
     if (!this.canInvoice || this.hasInvoice(row)) return;
     if (this.isInvoicing(row) || this.isDeleting(row)) return;
-    this.invoiceSplit.emit(row);
+    this.invoiceSplit.emit({ row, payments });
   }
 
   onDelete(row: OrderSplitRow | null | undefined): void {
@@ -63,6 +73,7 @@ export class OrderSplitsTableComponent {
   }
 
   toggleCustomerEditor(row: OrderSplitRow): void {
+    this.chargingSplit = '';
     this.editingCustomerSplit = this.editingCustomerSplit === row?.name ? '' : (row?.name || '');
   }
 

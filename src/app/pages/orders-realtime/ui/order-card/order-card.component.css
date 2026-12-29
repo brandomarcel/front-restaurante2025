@@ -1,0 +1,60 @@
+@reference '../../../../../styles.css';
+
+.order {
+  @apply border-b border-border py-3;
+}
+
+.order.is-fresh {
+  @apply bg-primary/5;
+}
+
+.headline {
+  @apply block truncate font-bold text-foreground;
+  font-size: 1.125rem;
+}
+
+.meta {
+  @apply mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground;
+  font-size: 0.8125rem;
+}
+
+.type-chip {
+  @apply rounded bg-foreground px-1.5 py-px font-semibold text-background;
+}
+
+.confirm-chip {
+  @apply mt-1.5 inline-block rounded bg-warning-500/15 px-1.5 py-px font-semibold text-warning-700;
+  font-size: 0.8125rem;
+}
+
+.wait {
+  @apply shrink-0 font-bold tabular-nums whitespace-nowrap text-foreground;
+  font-size: 1rem;
+}
+
+.wait.is-late {
+  @apply rounded-md bg-danger px-2 py-0.5 text-danger-foreground;
+}
+
+.summary {
+  @apply min-w-0 flex-1 text-foreground;
+  font-size: 0.875rem;
+}
+
+.total {
+  @apply shrink-0 font-bold tabular-nums text-foreground;
+  font-size: 1.0625rem;
+}
+
+.action {
+  @apply h-11 flex-1 rounded-lg border border-border bg-background px-2 font-semibold text-foreground active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60;
+  font-size: 0.875rem;
+}
+
+.action.is-icon {
+  @apply w-11 flex-none px-0 text-muted-foreground;
+}
+
+.action.is-primary {
+  @apply border-primary bg-primary text-primary-foreground;
+}

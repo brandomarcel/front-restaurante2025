@@ -393,6 +393,14 @@ forceClose(name: string, reason: ForceCloseReason, comment?: string): Observable
 }
 
 /**
+ * Cancela la orden completa. Ya cobrada exige motivo y `restaurant.orders.cancel_paid`
+ * (Administrador/Gerente); facturada, el backend no la cancela.
+ */
+cancelOrder(name: string, reason?: VoidItemReason, comment?: string): Observable<any> {
+  return this.postRestaurant('set_order_status', { name, status: 'Cancelada', reason, comment: comment?.trim() || undefined });
+}
+
+/**
  * Anula un producto ya enviado (Administrador/Gerente), con motivo. No se cobra ni se factura;
  * si cocina no lo había empezado, el backend devuelve sus insumos. `qty` menor anula solo una parte.
  */
@@ -404,6 +412,29 @@ voidItem(orderName: string, itemName: string, qty: number, reason: VoidItemReaso
     { order_name: orderName, item_name: itemName, qty, reason, comment: comment?.trim() || undefined, business },
     { context: new HttpContext().set(REQUIRE_AUTH, true) }
   ).pipe(map((response: any) => this.normalizeDetailResponse(response)));
+}
+
+/** Órdenes con productos que un mesero envió y Caja todavía no confirma. */
+getOrdersToConfirm(): Observable<any[]> {
+  const business = this.activeBusinessOrError();
+  if (business instanceof Error) return throwError(() => business);
+  return this.http.get<any>(`${this.urlBase}.get_orders_to_confirm`, {
+    context: new HttpContext().set(REQUIRE_AUTH, true),
+    params: new HttpParams().set('business', business)
+  }).pipe(map((response: any) => {
+    const rows = response?.message?.data;
+    return Array.isArray(rows) ? rows : [];
+  }));
+}
+
+/** Confirma esos productos: recién ahí van a cocina, se imprimen y salen del inventario. */
+confirmOrderItems(orderName: string, items: string[]): Observable<any> {
+  return this.postRestaurant('confirm_order_items', { order_name: orderName, items });
+}
+
+/** Rechaza productos por confirmar, con motivo; sin ninguno vigente la orden se cancela. */
+rejectOrderItems(orderName: string, items: string[], reason: VoidItemReason, comment?: string): Observable<any> {
+  return this.postRestaurant('reject_order_items', { order_name: orderName, items, reason, comment: comment?.trim() || undefined });
 }
 
 /** Transiciones operativas permitidas por FacturADA Restaurante. */

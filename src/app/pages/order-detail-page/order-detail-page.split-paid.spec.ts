@@ -5,7 +5,7 @@ describe('Detalle de orden — dividir cuenta cobrada', () => {
   function build(order: any): OrderDetailPageComponent {
     const capabilities: any = { businessRole: 'Cajero', isEnabled: () => true, hasPermission: () => true };
     const none: any = null;
-    const component = new OrderDetailPageComponent(none, none, none, none, none, none, none, none, capabilities, none);
+    const component = new OrderDetailPageComponent(none, none, none, none, none, none, none, none, capabilities, none, none);
     component.order = { name: 'ORD-1', status: 'Ingresada', items: [{ qty: 2 }], ...order };
     return component;
   }

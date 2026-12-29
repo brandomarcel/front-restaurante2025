@@ -12,11 +12,15 @@ import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabi
 import { UtilsService } from 'src/app/core/services/utils.service';
 import { CustomersService } from 'src/app/services/customers.service';
 import { InvoiceCollectionsService } from 'src/app/services/invoice-collections.service';
+import { FrappeSocketService } from 'src/app/services/frappe-socket.service';
 import { InvoicesService } from 'src/app/services/invoices.service';
 import { PaymentsService } from 'src/app/services/payments.service';
 import { PrintService } from 'src/app/services/print.service';
 import { ProductsService } from 'src/app/services/products.service';
 import { InvoicingComponent } from './invoicing.component';
+
+/** Facturar escucha el stock en vivo: sin esto cada caso abriría un socket real. */
+const socket = { connected$: of(false), connect: () => undefined, on: () => undefined, off: () => undefined, setSite: () => undefined };
 
 /** Caracterización de Facturación: reglas que el rediseño no debe cambiar. */
 describe('Facturación — reglas de emisión', () => {
@@ -69,6 +73,7 @@ describe('Facturación — reglas de emisión', () => {
       imports: [InvoicingComponent],
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: FrappeSocketService, useValue: socket },
         { provide: CustomersService, useValue: customers },
         { provide: ProductsService, useValue: { getAll: () => of({ message: { data: [agua, servicio, agotado] } }) } },
         { provide: PaymentsService, useValue: { getAll: () => of([{ name: 'EFECTIVO', codigo: '01', nombre: 'Efectivo' }, { name: 'TRANSFER', codigo: '20', nombre: 'Transferencia' }]) } },
@@ -283,6 +288,7 @@ describe('Facturación — elegir dónde facturar', () => {
       imports: [InvoicingComponent],
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: FrappeSocketService, useValue: socket },
         { provide: CustomersService, useValue: { searchClientes: () => of([]) } },
         { provide: ProductsService, useValue: { getAll: () => of([]) } },
         { provide: PaymentsService, useValue: { getAll: () => of([{ name: 'EFECTIVO', codigo: '01', nombre: 'Efectivo' }]) } },

@@ -4,6 +4,8 @@
   <div class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
     <app-navbar class="sticky top-0 z-[95] flex-shrink-0"></app-navbar>
 
+    <app-orders-to-confirm *ngIf="canConfirmOrders" class="flex-shrink-0"></app-orders-to-confirm>
+
     <main
       id="main-content"
       class="flex-1 min-h-0"

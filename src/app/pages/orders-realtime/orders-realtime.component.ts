@@ -17,18 +17,21 @@ import { OrderCardComponent } from './ui/order-card/order-card.component';
 import { OrderKitchenCardComponent } from './ui/order-kitchen-card/order-kitchen-card.component';
 import { OrderModalComponent } from './ui/order-modal/order-modal.component';
 import { OrderTableComponent } from './ui/order-table/order-table.component';
-import { KitchenStage, kitchenStage } from './ui/order-status.utils';
+import { OrderConfirmationService } from 'src/app/services/order-confirmation.service';
+import { StageMarkComponent } from './ui/stage-mark/stage-mark.component';
+import { KitchenStage, LATE_MINUTES, ORDER_GROUPS, ORDER_GROUP_TITLE, OrderGroup, formatMinutes, kitchenStage, orderGroup } from './ui/order-status.utils';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { Router } from '@angular/router';
 import { environment } from 'src/environments/environment';
 
 type ViewMode = 'normal' | 'cocina';
-type StatusFilter = 'ALL' | 'ACTIVAS' | 'Ingresada' | 'Preparación' | 'Lista' | 'Cerrada';
 
 /** Preferencia por dispositivo: la tablet de cocina recuerda si el aviso sonoro está activo. */
 const KDS_SOUND_KEY = 'facturada.kds.sound';
 /** Tamaño de lectura del KDS, también por dispositivo. */
 const KDS_LARGE_KEY = 'facturada.kds.large';
+/** Caja o Cocina: cada equipo abre la que usó la última vez. */
+const KDS_VIEW_KEY = 'facturada.kds.view';
 const CLOCK_TICK_MS = 30_000;
 /** Ventana para deshacer un cambio de etapa tocado por error. */
 const KDS_UNDO_MS = 8_000;
@@ -44,6 +47,7 @@ type RoleName = 'Gerente' | 'Cajero' | 'Mesero' | 'Cocina' | 'Desconocido';
     OrderKitchenCardComponent,
     OrderModalComponent,
     OrderTableComponent,
+    StageMarkComponent,
     FontAwesomeModule
   ],
   templateUrl: './orders-realtime.component.html',
@@ -56,7 +60,8 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
   viewMode: ViewMode = 'normal';
   roleName: RoleName = 'Desconocido';
 
-  statusFilter: StatusFilter = 'ALL';
+  /** Caja: los cerrados y cancelados se muestran a pedido, para no estorbar a lo que está en curso. */
+  showFinished = false;
   search = '';
   newCount = 0;
   showPrintModal = false;
@@ -105,8 +110,18 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     private restaurantRealtime: RestaurantRealtimeService,
     private capabilities: CompanyCapabilitiesService,
     private host: ElementRef<HTMLElement>,
-    private wakeLock: WakeLockService
+    private wakeLock: WakeLockService,
+    private confirmation: OrderConfirmationService
   ) {}
+
+  /** Caja puede confirmar los pedidos de meseros desde la tarjeta. */
+  get canConfirmOrders(): boolean {
+    return this.confirmation.available;
+  }
+
+  reviewOrder(o: OrderVM): void {
+    this.confirmation.openDialog(o.name);
+  }
 
   ngOnInit(): void {
     this.clockTimer = setInterval(() => this.now = Date.now(), CLOCK_TICK_MS);
@@ -124,7 +139,6 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     this.currentBusinessId = business;
     this.roleName = this.detectRole();
     this.viewMode = this.roleName === 'Cocina' ? 'cocina' : 'normal';
-    this.statusFilter = this.viewMode === 'cocina' ? 'ACTIVAS' : 'ALL';
     this.kitchenAccessChecked = true;
 
     if (!business) {
@@ -139,6 +153,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
         ? ''
         : 'No tiene permisos para consultar o actualizar la cola de Cocina en este negocio.';
     }
+    if (this.canSwitchView && this.readViewPreference() === 'cocina') this.viewMode = 'cocina';
 
     if (!business) {
       this.initializeStreams();
@@ -272,6 +287,10 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     try { return localStorage.getItem(KDS_LARGE_KEY) === '1'; } catch { return false; }
   }
 
+  private readViewPreference(): string | null {
+    try { return localStorage.getItem(KDS_VIEW_KEY); } catch { return null; }
+  }
+
   toggleSound(): void {
     this.soundEnabled = !this.soundEnabled;
     try { localStorage.setItem(KDS_SOUND_KEY, this.soundEnabled ? '1' : '0'); } catch { /* sin almacenamiento: solo esta sesión */ }
@@ -323,7 +342,6 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
 
   clearFilters(): void {
     this.search = '';
-    this.statusFilter = this.viewMode === 'cocina' ? 'ACTIVAS' : 'ALL';
     this.kitchenTab = 'ACTIVE';
     this.kitchenOnlyUrgent = false;
   }
@@ -334,7 +352,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
       return;
     }
     this.viewMode = mode;
-    this.statusFilter = mode === 'cocina' ? 'ACTIVAS' : 'ALL';
+    try { localStorage.setItem(KDS_VIEW_KEY, mode); } catch { /* solo esta sesión */ }
     this.kitchenOnlyUrgent = false;
     this.kitchenTab = 'ACTIVE';
     this.syncWakeLock();
@@ -406,7 +424,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     return this.capabilities.isEnabled('kitchen');
   }
 
-  /** Imprime la comanda directo desde la tarjeta «Nuevas», sin pasar por el modal. */
+  /** Imprime la comanda directo desde la lista, sin pasar por la ventana. */
   printComanda(o: OrderVM): void {
     if (!o?.name) return;
     const name = o.name;
@@ -433,7 +451,20 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
   private advanceKitchen(o: OrderVM, from: KitchenStage, to: 'En preparacion' | 'Listo' | 'Entregado'): void {
     if (!this.allowStatusActions || !this.kitchenEnabled || this.pendingActions.has(o.name)) return;
     if (this.kitchenBucket(o) !== from) return;
-    this.updateKitchenItems(o, to);
+    this.updateKitchenItems(o, to, false, from === 'NEW' ? this.startOnlyPending(o) : undefined);
+  }
+
+  /**
+   * Un pedido con platos ya listos y algo agregado vuelve a «Por preparar»: al empezarlo solo arranca lo
+   * pendiente. Sin platos listos devuelve `undefined` y se mueve el pedido completo, como siempre.
+   */
+  private startOnlyPending(order: OrderVM): Record<string, string> | undefined {
+    const items = (order.items || []) as any[];
+    const isReady = (item: any) => this.normalize(item?.kitchen_status) === 'listo';
+    if (!items.some(isReady)) return undefined;
+    return Object.fromEntries(items
+      .filter((item) => item?.name && this.normalize(item.kitchen_status) === 'pendiente')
+      .map((item) => [item.name, 'En preparacion']));
   }
 
   goToOrder(order?: OrderVM | null) {
@@ -448,14 +479,14 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
   }
 
   trackByName = (_: number, o: OrderVM) => o.name;
-  trackByColumn = (_: number, column: { key?: string; value?: string }) => column.key ?? column.value;
+  trackByColumn = (_: number, column: { key: string }) => column.key;
 
-  /** Columnas del KDS en orden de flujo: nuevos → preparando → listos. */
-  get kitchenColumns(): { key: 'NEW' | 'PREP' | 'READY'; title: string; hint: string; orders: OrderVM[]; empty: string }[] {
+  /** Columnas de Cocina en orden de avance; los nombres son los mismos que los grupos de Caja. */
+  get kitchenColumns(): { key: KitchenStage; title: string; short: string; orders: OrderVM[]; empty: string }[] {
     return [
-      { key: 'NEW', title: 'Nuevos', hint: 'Por empezar', orders: this.kitchenIngresadas, empty: 'Sin pedidos por empezar.' },
-      { key: 'PREP', title: 'Preparando', hint: 'En la cocina', orders: this.kitchenPreparacionSafe, empty: 'Nada en preparación.' },
-      { key: 'READY', title: 'Listos', hint: 'Para entregar', orders: this.kitchenCerradas, empty: 'Nada esperando entrega.' },
+      { key: 'NEW', title: ORDER_GROUP_TITLE.NEW, short: 'Por preparar', orders: this.kitchenIngresadas, empty: 'Nada por preparar. Los pedidos nuevos aparecen aquí solos.' },
+      { key: 'PREP', title: ORDER_GROUP_TITLE.PREP, short: 'Preparando', orders: this.kitchenPreparacionSafe, empty: 'Nada en preparación.' },
+      { key: 'READY', title: ORDER_GROUP_TITLE.READY, short: 'Listos', orders: this.kitchenCerradas, empty: 'Nada esperando entrega.' },
     ];
   }
 
@@ -487,24 +518,35 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     return !this.isCocinaOnly && this.kitchenAccessGranted && this.allowStatusActions;
   }
 
-  /** Pestañas de Caja con su contador; los nombres describen la etapa, no el valor técnico. */
-  get statusTabs(): { label: string; value: StatusFilter; count: number }[] {
-    return [
-      { label: 'Todas', value: 'ALL', count: this.orders.length },
-      { label: 'Nuevas', value: 'Ingresada', count: this.countIngresadas },
-      { label: 'En cocina', value: 'Preparación', count: this.countPreparacion },
-      { label: 'Listas', value: 'Lista', count: this.countListas },
-      { label: 'Cerradas', value: 'Cerrada', count: this.countCerradas },
-    ];
+  /** Caja: pedidos agrupados por etapa, primero lo que pide atención y al final lo terminado. */
+  get cajaGroups(): { key: OrderGroup; title: string; orders: OrderVM[]; finished: boolean }[] {
+    const orders = this.filteredOrders;
+    return ORDER_GROUPS
+      .map((key) => ({
+        key,
+        // Sin la función de cocina no hay etapas que mostrar.
+        title: key === 'NEW' && !this.kitchenEnabled ? 'Abiertos' : ORDER_GROUP_TITLE[key],
+        orders: this.sortGroup(orders.filter((order) => orderGroup(order, this.kitchenEnabled) === key), key),
+        finished: key === 'CLOSED' || key === 'CANCELLED',
+      }))
+      .filter((group) => group.orders.length > 0);
+  }
+
+  /** En curso: el que más espera primero. Terminados: el más reciente primero. */
+  private sortGroup(list: OrderVM[], key: OrderGroup): OrderVM[] {
+    const sorted = this.sortKitchenOrders(list);
+    return key === 'CLOSED' || key === 'CANCELLED' ? sorted.reverse() : sorted;
+  }
+
+  /** Al buscar se abre también lo terminado: quien busca una orden no sabe en qué grupo está. */
+  isGroupOpen(group: { finished: boolean }): boolean {
+    return !group.finished || this.showFinished || !!this.search.trim();
   }
 
   get filteredOrders(): OrderVM[] {
     const term = this.normalize(this.search);
 
     return this.orders.filter(o => {
-      const status = this.normalizeStatus(o.status);
-      const matchesStatus = this.matchStatus(status, this.statusFilter);
-      if (!matchesStatus) return false;
       if (!term) return true;
 
       const customer = this.normalize(o.customer?.nombre);
@@ -517,6 +559,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
 
       return (
         name.includes(term) ||
+        this.normalize(o.tableName).includes(term) ||
         alias.includes(term) ||
         customer.includes(term) ||
         customerId.includes(term) ||
@@ -541,6 +584,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
 
       return (
         name.includes(term) ||
+        this.normalize(o.tableName).includes(term) ||
         alias.includes(term) ||
         customer.includes(term) ||
         customerId.includes(term) ||
@@ -553,22 +597,6 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     return this.orders
       .filter(o => !this.normalize(o.status).includes('cancel'))
       .reduce((sum, o) => sum + Number(o.total ?? 0), 0);
-  }
-
-  get countIngresadas(): number {
-    return this.orders.filter(o => this.isIngresadaStatus(o.status)).length;
-  }
-
-  get countPreparacion(): number {
-    return this.orders.filter(o => this.normalizeStatus(o.status) === 'Preparación').length;
-  }
-
-  get countListas(): number {
-    return this.orders.filter(o => this.normalizeStatus(o.status) === 'Lista').length;
-  }
-
-  get countCerradas(): number {
-    return this.orders.filter(o => this.normalizeStatus(o.status) === 'Cerrada').length;
   }
 
   get kitchenIngresadas(): OrderVM[] {
@@ -615,6 +643,10 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     return Math.round(active.reduce((total, order) => total + this.getOrderAgeMinutes(order), 0) / active.length);
   }
 
+  get kitchenAverageLabel(): string {
+    return formatMinutes(Math.max(1, this.kitchenAverageMinutes));
+  }
+
   get kitchenReadyCount(): number {
     return this.kitchenBaseOrders.filter((o) => this.kitchenBucket(o) === 'READY').length;
   }
@@ -654,18 +686,12 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     if (status.includes('cerrad')) return true;
     const kitchen = ((order.items || []) as any[])
       .map((item) => this.normalize(item?.kitchen_status ?? item?.kitchenStatus ?? item?.estado_cocina))
-      .filter((s) => !!s && !s.includes('cancel'));
+      .filter((s) => !!s && !s.includes('cancel') && !s.includes('confirmar'));
     return kitchen.length > 0 && kitchen.every((s) => s.includes('entreg'));
   }
 
   toggleKitchenUrgent() {
     this.kitchenOnlyUrgent = !this.kitchenOnlyUrgent;
-  }
-
-  private matchStatus(status: string, filter: StatusFilter): boolean {
-    if (filter === 'ALL') return true;
-    if (filter === 'ACTIVAS') return status === 'Ingresada' || status === 'Preparación';
-    return status === filter;
   }
 
   /**
@@ -687,7 +713,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
         ...order,
         items: (order.items || []).filter((item: any) => {
           const status = this.normalize(item?.kitchen_status ?? item?.kitchenStatus ?? item?.estado_cocina);
-          return !status.includes('entreg') && !status.includes('cancel');
+          return !status.includes('entreg') && !status.includes('cancel') && !status.includes('confirmar');
         })
       }))
       .filter((order) => order.items.length > 0);
@@ -764,10 +790,10 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
           const undoTo = kitchenStatus === 'Listo' ? 'En preparacion' : kitchenStatus === 'En preparacion' ? 'Pendiente' : null;
           const who = this.orderLabel(order);
           const message = kitchenStatus === 'Listo'
-            ? `${who}: lista para entregar.`
+            ? `${who}: listo para entregar.`
             : kitchenStatus === 'Entregado'
-              ? `${who}: entregada.`
-              : `${who}: en preparación.`;
+              ? `${who}: entregado.`
+              : `${who}: preparando.`;
           if (!undoTo) {
             toast.success(message);
             return;
@@ -809,6 +835,15 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
         const updated = body?.data ?? response?.data;
         if (updated?.name) this.rt.replaceOrder(updated);
         else this.loadKitchenOrders();
+        // Era el último plato: la comanda cambia de columna sola y se avisa, con salida si fue un toque por error.
+        if (event.kitchenStatus === 'Listo' && updated?.name && kitchenStage(updated) === 'READY') {
+          const closed = this.normalize(updated.status).includes('cerrad');
+          toast.success(`${this.orderLabel(event.order)}: listo para entregar.`, {
+            duration: KDS_UNDO_MS,
+            // Si ya estaba cobrado, el backend cerró la orden: no hay nada que deshacer.
+            action: closed ? undefined : { label: 'Deshacer', onClick: () => this.updateKitchenItem({ ...event, kitchenStatus: 'En preparacion' }) }
+          });
+        }
       },
       error: (error: any) => {
         toast.error(this.readErrorMessage(error) || 'No se pudo actualizar el ítem de cocina.');
@@ -841,7 +876,7 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
   }
 
   private isUrgentOrder(order: OrderVM): boolean {
-    return this.getOrderAgeMinutes(order) >= 20;
+    return this.getOrderAgeMinutes(order) >= LATE_MINUTES;
   }
 
   private getOrderAgeMinutes(order: OrderVM): number {
@@ -906,19 +941,6 @@ export class OrdersRealtimeComponent implements OnInit, OnDestroy {
     if (!printWindow) {
       toast.error('No se pudo abrir la ventana de impresion.');
     }
-  }
-
-  private isIngresadaStatus(raw?: string): boolean {
-    return this.normalize(raw).includes('ingres');
-  }
-
-  private isPreparacionStatus(raw?: string): boolean {
-    return this.normalize(raw).includes('prepar');
-  }
-
-  private isCerradaStatus(raw?: string): boolean {
-    const value = this.normalize(raw);
-    return value.includes('cerr') || value.includes('lista') || value.includes('entreg');
   }
 
   private readErrorMessage(error: any): string {

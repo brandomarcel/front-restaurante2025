@@ -46,20 +46,17 @@ export class OrderSplitService {
     }).pipe(map((response: any) => ({ message: { ...(response?.message || {}), data: this.data(response) } })));
   }
 
-  /** Emite una sola vez la factura Lite asociada a la cuenta dividida. */
-  emitInvoiceForSplit(splitName: string): Observable<any> {
+  /** Cobra y emite una sola vez la factura de la subcuenta. `payments` reemplaza la forma de pago elegida al dividir. */
+  emitInvoiceForSplit(splitName: string, payments: SplitPaymentRequest[] = []): Observable<any> {
     const business = this.activeBusinessOrError();
     if (business instanceof Error) return throwError(() => business);
     return this.http.post<any>(`${this.baseUrl}.emit_invoice_for_split`, {
       business,
       split_name: splitName,
+      ...(payments.length ? { payments: this.normalizePayments(payments) } : {}),
       ...(this.capabilities.activePosTerminal?.name ? { pos_terminal: this.capabilities.activePosTerminal.name } : {})
     }, { context: new HttpContext().set(REQUIRE_AUTH, true) })
       .pipe(map((response: any) => ({ message: { ...(response?.message || {}), data: this.data(response) } })));
-  }
-
-  createAndEmitFromSplit(splitName: string, _payments: SplitPaymentRequest[] = []): Observable<any> {
-    return this.emitInvoiceForSplit(splitName);
   }
 
   /** Cambia el cliente de una subcuenta aún no facturada (cada persona puede facturar a su nombre). */

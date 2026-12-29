@@ -4,9 +4,9 @@
   <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="text-2xl font-black tracking-tight text-foreground">{{ viewMode === 'cocina' ? 'Cocina' : 'Órdenes de hoy' }}</h1>
-        <span *ngIf="newCount > 0" class="rounded-full bg-info-600 px-2 py-0.5 text-xs font-bold text-white">
-          {{ newCount }} {{ newCount === 1 ? 'nueva' : 'nuevas' }}
+        <h1 class="text-2xl font-black tracking-tight text-foreground">{{ viewMode === 'cocina' ? 'Cocina' : 'Pedidos de hoy' }}</h1>
+        <span *ngIf="newCount > 0" class="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">
+          {{ newCount === 1 ? 'Llegó 1 pedido' : 'Llegaron ' + newCount + ' pedidos' }}
         </span>
       </div>
       <p class="connection" [class.is-off]="!realtimeConnected" role="status">
@@ -50,59 +50,64 @@
 
   <!-- ===================== VISTA CAJA ===================== -->
   <ng-container *ngIf="viewMode === 'normal'; else kitchenView">
-    <section class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-      <div class="segmented overflow-x-auto" role="tablist" aria-label="Filtrar por estado">
-        <button *ngFor="let tab of statusTabs; trackBy: trackByColumn" type="button" role="tab" class="segment"
-          [class.is-active]="statusFilter === tab.value" [attr.aria-selected]="statusFilter === tab.value"
-          (click)="statusFilter = tab.value">
-          {{ tab.label }} <span class="segment-count">{{ tab.count }}</span>
-        </button>
-      </div>
-
-      <div class="flex flex-1 items-center gap-3 lg:justify-end">
-        <label class="search">
-          <fa-icon class="search-icon" [icon]="['fas', 'magnifying-glass']" aria-hidden="true"></fa-icon>
-          <input type="search" [(ngModel)]="search" placeholder="Buscar por orden, alias, cliente o factura" aria-label="Buscar órdenes" />
-        </label>
-        <p *ngIf="!isCocinaOnly" class="hidden shrink-0 text-sm text-muted-foreground sm:block">
-          Vendido hoy <strong class="font-black tabular-nums text-foreground">{{ totalSales | currency:'USD':'symbol':'1.2-2' }}</strong>
-        </p>
-      </div>
+    <section class="flex items-center gap-3 lg:justify-between">
+      <label class="search">
+        <fa-icon class="search-icon" [icon]="['fas', 'magnifying-glass']" aria-hidden="true"></fa-icon>
+        <input type="search" [(ngModel)]="search" placeholder="Buscar mesa, orden, cliente o factura" aria-label="Buscar pedidos" />
+      </label>
+      <p *ngIf="!isCocinaOnly" class="hidden shrink-0 text-sm text-muted-foreground sm:block">
+        Vendido hoy <strong class="font-black tabular-nums text-foreground">{{ totalSales | currency:'USD':'symbol':'1.2-2' }}</strong>
+      </p>
     </section>
 
-    <ng-container *ngIf="filteredOrders.length > 0; else emptyState">
-      <div class="space-y-2 md:hidden">
-        <app-order-card
-          *ngFor="let o of filteredOrders; trackBy: trackByName"
-          [order]="o"
-          [now]="now"
-          [allowActions]="allowStatusActions"
-          [kitchenEnabled]="kitchenEnabled"
-          [actionPending]="isActionPending(o.name)"
-          (open)="open($event)"
-          (goOrder)="goToOrder($event)"
-          (printComanda)="printComanda($event)"
-          (toPreparacion)="toPreparacion($event)"
-          (toLista)="toLista($event)"
-          (toEntregado)="toEntregado($event)">
-        </app-order-card>
-      </div>
+    <ng-container *ngIf="cajaGroups as groups">
+      <section *ngFor="let group of groups; trackBy: trackByColumn" class="group" [ngClass]="'is-' + group.key" [attr.aria-label]="group.title">
+        <h2 class="group-head">
+          <app-stage-mark [stage]="group.key"></app-stage-mark>
+          <span>{{ group.title }} ({{ group.orders.length }})</span>
+          <button *ngIf="group.finished && !search.trim()" type="button" class="group-toggle" [attr.aria-expanded]="showFinished" (click)="showFinished = !showFinished">
+            {{ showFinished ? 'Ocultar' : 'Ver' }}
+          </button>
+        </h2>
 
-      <div class="hidden md:block">
-        <app-order-table
-          [orders]="filteredOrders"
-          [now]="now"
-          [allowActions]="allowStatusActions"
-          [kitchenEnabled]="kitchenEnabled"
-          [pendingOrderNames]="pendingOrderNames"
-          (open)="open($event)"
-          (goOrder)="goToOrder($event)"
-          (printComanda)="printComanda($event)"
-          (toPreparacion)="toPreparacion($event)"
-          (toLista)="toLista($event)"
-          (toEntregado)="toEntregado($event)">
-        </app-order-table>
-      </div>
+        <ng-container *ngIf="isGroupOpen(group)">
+          <div class="lg:hidden">
+            <app-order-card
+              *ngFor="let o of group.orders; trackBy: trackByName"
+              [order]="o"
+              [now]="now"
+              [allowActions]="allowStatusActions"
+              [kitchenEnabled]="kitchenEnabled"
+              [canConfirm]="canConfirmOrders"
+              [actionPending]="isActionPending(o.name)"
+              (review)="reviewOrder($event)"
+              (open)="open($event)"
+              (goOrder)="goToOrder($event)"
+              (printComanda)="printComanda($event)"
+              (toPreparacion)="toPreparacion($event)"
+              (toLista)="toLista($event)"
+              (toEntregado)="toEntregado($event)">
+            </app-order-card>
+          </div>
+
+          <app-order-table class="hidden lg:block"
+            [orders]="group.orders"
+            [now]="now"
+            [allowActions]="allowStatusActions"
+            [kitchenEnabled]="kitchenEnabled"
+            [canConfirm]="canConfirmOrders"
+            [pendingOrderNames]="pendingOrderNames"
+            (review)="reviewOrder($event)"
+            (open)="open($event)"
+            (goOrder)="goToOrder($event)"
+            (printComanda)="printComanda($event)"
+            (toPreparacion)="toPreparacion($event)"
+            (toLista)="toLista($event)"
+            (toEntregado)="toEntregado($event)">
+          </app-order-table>
+        </ng-container>
+      </section>
+      <ng-container *ngIf="!groups.length" [ngTemplateOutlet]="emptyState"></ng-container>
     </ng-container>
   </ng-container>
 
@@ -115,7 +120,7 @@
             En curso <span class="segment-count">{{ kitchenActivasCount + kitchenReadyCount }}</span>
           </button>
           <button type="button" role="tab" class="segment" [class.is-active]="kitchenTab === 'DONE'" [attr.aria-selected]="kitchenTab === 'DONE'" (click)="setKitchenTab('DONE')">
-            Entregadas hoy
+            Entregados hoy
           </button>
         </div>
 
@@ -130,8 +135,8 @@
             {{ kitchenOnlyUrgent ? 'Ver todos' : 'Solo demorados' }}
             <span *ngIf="kitchenUrgentesCount" class="segment-count">{{ kitchenUrgentesCount }}</span>
           </button>
-          <p *ngIf="kitchenActivasCount" class="shrink-0 text-sm text-muted-foreground" title="Promedio de los pedidos nuevos y en preparación">
-            Esperan en promedio <strong class="font-black tabular-nums text-foreground">{{ kitchenAverageMinutes }} min</strong>
+          <p *ngIf="kitchenActivasCount" class="shrink-0 text-sm text-muted-foreground" title="Promedio de los pedidos por preparar y preparando">
+            Esperan en promedio <strong class="font-black tabular-nums text-foreground">{{ kitchenAverageLabel }}</strong>
           </p>
         </div>
       </section>
@@ -149,11 +154,10 @@
       </section>
 
       <!-- Entregadas hoy: solo consulta, sin precios -->
-      <section *ngIf="kitchenTab === 'DONE'" class="kds-column is-READY" aria-label="Pedidos entregados hoy">
+      <section *ngIf="kitchenTab === 'DONE'" class="kds-column is-DONE" aria-label="Pedidos entregados hoy">
         <header class="kds-column-head">
           <div>
-            <h2 class="text-base font-black">Entregadas hoy</h2>
-            <p class="text-xs font-semibold opacity-75">Para consultar qué salió</p>
+            <h2 class="kds-column-title">Entregados hoy</h2>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" class="text-sm font-bold underline" (click)="loadDeliveredToday()" [disabled]="deliveredLoading">Actualizar</button>
@@ -166,6 +170,7 @@
             *ngFor="let o of deliveredOrders; trackBy: trackByName"
             [order]="o"
             [allowActions]="false"
+            [delivered]="true"
             [kitchenStage]="'READY'"
             (open)="open($event)">
           </app-order-kitchen-card>
@@ -176,21 +181,19 @@
 
       <ng-container *ngIf="kitchenTab === 'ACTIVE' && (!kitchenLoading || orders.length)">
         <!-- En celular se ve una columna a la vez; en escritorio, las tres lado a lado -->
-        <div class="segmented lg:hidden" role="tablist" aria-label="Columna de cocina">
-          <button *ngFor="let column of kitchenColumns; trackBy: trackByColumn" type="button" role="tab" class="segment flex-1 justify-center"
+        <div class="stage-tabs" role="tablist" aria-label="Etapa">
+          <button *ngFor="let column of kitchenColumns; trackBy: trackByColumn" type="button" role="tab" class="stage-tab" [ngClass]="'is-' + column.key"
             [class.is-active]="mobileColumn === column.key" [attr.aria-selected]="mobileColumn === column.key" (click)="mobileColumn = column.key">
-            <i class="dot" [ngClass]="'dot-' + column.key" aria-hidden="true"></i>{{ column.title }} <span class="segment-count">{{ column.orders.length }}</span>
+            <strong>{{ column.orders.length }}</strong>{{ column.short }}
           </button>
         </div>
 
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <section *ngFor="let column of kitchenColumns; trackBy: trackByColumn" class="kds-column"
-            [ngClass]="['is-' + column.key, mobileColumn !== column.key ? 'max-lg:hidden' : '']" [attr.aria-label]="column.title">
-            <header class="kds-column-head">
-              <div>
-                <h2 class="text-base font-black">{{ column.title }}</h2>
-                <p class="text-xs font-semibold opacity-75">{{ column.hint }}</p>
-              </div>
+            [ngClass]="['is-' + column.key, mobileColumn !== column.key ? 'is-other-stage' : '']" [attr.aria-label]="column.title">
+            <header class="kds-column-head has-tab">
+              <app-stage-mark [stage]="column.key"></app-stage-mark>
+              <h2 class="kds-column-title">{{ column.title }}</h2>
               <span class="kds-column-count">{{ column.orders.length }}</span>
             </header>
 
@@ -236,11 +239,11 @@
     <div class="flex flex-col items-center rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
       <fa-icon class="text-2xl text-muted-foreground" [icon]="['fas', 'receipt']" aria-hidden="true"></fa-icon>
       <p class="mt-2 text-sm font-bold text-foreground">
-        {{ search || statusFilter !== 'ALL' ? 'Ninguna orden coincide con el filtro' : 'Todavía no hay órdenes hoy' }}
+        {{ search ? 'Ningún pedido coincide con la búsqueda' : 'Todavía no hay pedidos hoy' }}
       </p>
-      <p *ngIf="!search && statusFilter === 'ALL'" class="mt-1 text-sm text-muted-foreground">Aparecen aquí solas en cuanto se crean en el POS.</p>
-      <button *ngIf="search || statusFilter !== 'ALL'" type="button" class="mt-2 text-sm font-bold text-primary hover:underline" (click)="clearFilters()">
-        Quitar filtros
+      <p *ngIf="!search" class="mt-1 text-sm text-muted-foreground">Aparecen aquí solas en cuanto se crean en el POS.</p>
+      <button *ngIf="search" type="button" class="mt-2 text-sm font-bold text-primary hover:underline" (click)="clearFilters()">
+        Quitar la búsqueda
       </button>
     </div>
   </ng-template>

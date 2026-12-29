@@ -1,18 +1,21 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { isWaitingConfirmation, unconfirmedItems } from 'src/app/core/utils/order-confirmation';
 import { OrderVM } from 'src/app/services/realtime-orders.service';
 import {
-  KITCHEN_NEXT_ACTION, ORDER_STAGE_BADGE, ORDER_STAGE_LABEL, OrderStage, formatMinutes, isInvoiced, kitchenStage,
-  orderAgeMinutes, orderHeadline, orderStage, orderTypeLabel, waitTone
+  KITCHEN_NEXT_ACTION, OrderGroup, formatMinutes, isInvoiced, isLateOrder, itemsSummary, kitchenStage, orderAgeMinutes,
+  orderGroup, orderHeadline, orderTypeLabel
 } from '../order-status.utils';
+import { OrderProgressComponent } from '../order-progress/order-progress.component';
 
 /** Versión móvil de una fila de Caja: mismos datos y acción principal que la tabla. */
 @Component({
   selector: 'app-order-card',
   standalone: true,
-  imports: [CommonModule, FontAwesomeModule],
-  templateUrl: './order-card.component.html'
+  imports: [CommonModule, FontAwesomeModule, OrderProgressComponent],
+  templateUrl: './order-card.component.html',
+  styleUrl: './order-card.component.css'
 })
 export class OrderCardComponent {
 
@@ -30,15 +33,36 @@ export class OrderCardComponent {
   @Input() kitchenEnabled = true;
   @Output() printComanda = new EventEmitter<OrderVM>();
 
-  readonly stageLabel = ORDER_STAGE_LABEL;
-  readonly stageBadge = ORDER_STAGE_BADGE;
+  /** Quien mira puede confirmar los pedidos de meseros. */
+  @Input() canConfirm = false;
+  @Output() review = new EventEmitter<OrderVM>();
 
-  get stage(): OrderStage {
-    return orderStage(this.order.status);
+
+  get group(): OrderGroup {
+    return orderGroup(this.order, this.kitchenEnabled);
+  }
+
+  get summary(): string {
+    return itemsSummary(this.order);
   }
 
   get isActive(): boolean {
-    return this.stage === 'new' || this.stage === 'prep' || this.stage === 'ready';
+    return !['CLOSED', 'CANCELLED'].includes(this.group);
+  }
+
+  /** Queda un paso de cocina por dar. */
+  get canAdvance(): boolean {
+    return this.kitchenEnabled && ['NEW', 'PREP', 'READY'].includes(this.group);
+  }
+
+  /** Productos que un mesero envió y Caja no confirma todavía. */
+  get unconfirmed(): number {
+    return unconfirmedItems(this.order).length;
+  }
+
+  /** Nada enviado aún: sin comanda ni avance de cocina. */
+  get waiting(): boolean {
+    return isWaitingConfirmation(this.order);
   }
 
   get headline(): string {
@@ -69,11 +93,7 @@ export class OrderCardComponent {
     return formatMinutes(orderAgeMinutes(this.order, this.now));
   }
 
-  get waitClass(): string {
-    switch (waitTone(orderAgeMinutes(this.order, this.now))) {
-      case 'late': return 'text-danger-600 ';
-      case 'warn': return 'text-warning-600 ';
-      default: return 'text-muted-foreground';
-    }
+  get isLate(): boolean {
+    return isLateOrder(this.order, this.kitchenEnabled, this.now);
   }
 }

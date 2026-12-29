@@ -7,6 +7,8 @@ export type RestaurantRealtimeEventType =
   | 'table.created'
   | 'table.updated'
   | 'order.created'
+  /** Pedido que todavía espera a Caja: ni cocina ni las impresoras deben tratarlo como nuevo. */
+  | 'order.pending'
   | 'order.updated'
   | 'order_split.created'
   | 'order_split.updated'

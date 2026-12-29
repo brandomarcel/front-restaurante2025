@@ -7,7 +7,7 @@
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h2 id="order-modal-title" class="truncate text-lg font-black text-foreground">{{ headline }}</h2>
-            <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" [ngClass]="stageBadge[stage]">{{ stageLabel[stage] }}</span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" [ngClass]="waiting ? 'bg-warning-500/15 text-warning-700' : stageBadge[stage]">{{ stageLabel }}</span>
             <span *ngIf="typeLabel" class="rounded bg-foreground px-1.5 py-px text-xs font-bold text-background">{{ typeLabel }}</span>
           </div>
           <p class="mt-0.5 text-sm text-muted-foreground">
@@ -74,7 +74,7 @@
 
       <footer class="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
         <button type="button" (click)="close.emit()" class="modal-btn border border-border bg-card text-foreground hover:bg-muted">Cerrar</button>
-        <button *ngIf="!kitchenMode" type="button" (click)="print.emit(order)" class="modal-btn border border-border bg-card text-foreground hover:bg-muted">Imprimir</button>
+        <button *ngIf="!kitchenMode && !waiting" type="button" (click)="print.emit(order)" class="modal-btn border border-border bg-card text-foreground hover:bg-muted">Imprimir</button>
         <button *ngIf="canAdvance" type="button" (click)="emitNext()" [disabled]="actionPending"
           class="modal-btn border border-border bg-card text-foreground hover:bg-muted disabled:opacity-60">
           {{ actionPending ? 'Actualizando…' : nextAction }}

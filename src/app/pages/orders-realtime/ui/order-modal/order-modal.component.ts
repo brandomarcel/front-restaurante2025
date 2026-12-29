@@ -1,8 +1,9 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { isWaitingConfirmation, unconfirmedItems } from 'src/app/core/utils/order-confirmation';
 import { OrderVM } from 'src/app/services/realtime-orders.service';
 import {
-  KITCHEN_NEXT_ACTION, ORDER_STAGE_BADGE, ORDER_STAGE_LABEL, OrderStage, isInvoiced, kitchenStage, orderHeadline,
+  KITCHEN_NEXT_ACTION, ORDER_STAGE_BADGE, ORDER_STAGE_LABEL, OrderStage, isInvoiced, isServed, kitchenStage, orderHeadline,
   orderStage, orderTypeLabel
 } from '../order-status.utils';
 
@@ -37,11 +38,22 @@ export class OrderModalComponent {
   @Output() toLista = new EventEmitter<OrderVM>();
   @Output() toEntregado = new EventEmitter<OrderVM>();
 
-  readonly stageLabel = ORDER_STAGE_LABEL;
   readonly stageBadge = ORDER_STAGE_BADGE;
 
   get stage(): OrderStage {
     return orderStage(this.order?.status);
+  }
+
+  /** Mismo nombre que el grupo donde está en Caja. */
+  get stageLabel(): string {
+    if (this.waiting) return 'Por confirmar';
+    if (this.isOpen && !this.kitchenEnabled) return 'Abierto';
+    if (this.isOpen && isServed(this.order)) return 'Entregado';
+    return ORDER_STAGE_LABEL[this.stage];
+  }
+
+  private get isOpen(): boolean {
+    return ['new', 'prep', 'ready'].includes(this.stage);
   }
 
   get headline(): string {
@@ -54,16 +66,22 @@ export class OrderModalComponent {
 
   get invoiced(): boolean {
     // Una orden cancelada tampoco se cobra: se abre para consultarla.
-    return isInvoiced(this.order) || this.stage === 'cancelled';
+    // Con productos por confirmar tampoco: primero los resuelve Caja.
+    return isInvoiced(this.order) || this.stage === 'cancelled' || unconfirmedItems(this.order).length > 0;
   }
 
   get customerName(): string {
     return this.order.customer?.nombre || 'Consumidor final';
   }
 
+  /** Nada del pedido se envió todavía: espera a Caja. */
+  get waiting(): boolean {
+    return isWaitingConfirmation(this.order);
+  }
+
   /** Avanzar en cocina desde aquí: orden abierta, con cocina y permiso. */
   get canAdvance(): boolean {
-    return this.allowActions && this.kitchenEnabled && ['new', 'prep', 'ready'].includes(this.stage);
+    return this.allowActions && this.kitchenEnabled && !this.waiting && this.isOpen && !isServed(this.order);
   }
 
   get nextAction(): string {
@@ -91,7 +109,7 @@ export class OrderModalComponent {
 
   getItemKitchenStatus(it: any): string {
     const status = String(it?.kitchen_status ?? it?.kitchenStatus ?? '').trim();
-    return status === 'En preparacion' ? 'En preparación' : status;
+    return { 'Pendiente': 'Por preparar', 'En preparacion': 'Preparando' }[status] ?? status;
   }
 
   getItemTotal(it: any): number {

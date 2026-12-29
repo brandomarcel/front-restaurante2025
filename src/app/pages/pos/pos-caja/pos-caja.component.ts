@@ -6,7 +6,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { toast } from 'ngx-sonner';
 import { NgxSpinnerService } from 'ngx-spinner';
-import { finalize, Subject } from 'rxjs';
+import { finalize, Subject, Subscription, takeUntil } from 'rxjs';
 import { MenuService } from 'src/app/modules/layout/services/menu.service';
 import { AlertService } from 'src/app/core/services/alert.service';
 import { CategoryService } from 'src/app/services/category.service';
@@ -20,7 +20,9 @@ import { PrintStationService } from 'src/app/services/print-station.service';
 import { ProductsService } from 'src/app/services/products.service';
 import { environment } from 'src/environments/environment';
 import { CartService } from '../services/cart.service';
-import { canSellProduct, getAvailableStock, getInventoryUnit, hasInventoryControl, isLowStockProduct, isOutOfStockProduct, resolveInventoryLabel, toInventoryNumber } from 'src/app/shared/utils/inventory.utils';
+import { StockRefreshService } from '../services/stock-refresh.service';
+import { LiveStock, StockBalance } from 'src/app/shared/utils/live-stock.utils';
+import { canSellProduct, hasInventoryControl, isLowStockProduct, isOutOfStockProduct, resolveInventoryLabel, stockLimitMessage, toInventoryNumber } from 'src/app/shared/utils/inventory.utils';
 import { CompanyCapabilitiesService } from 'src/app/core/services/company-capabilities.service';
 import { UtilsService } from 'src/app/core/services/utils.service';
 import { buildMultiplePaymentPayload, findPaymentMethod, getDefaultPaymentValue, getPaymentDisplayLabel, isCashPayment, isPaymentMethodAlreadySelected, isTransferPayment, PAYMENT_REFERENCE_MAX_LENGTH, PaymentRow, roundMoney } from 'src/app/shared/utils/payment.utils';
@@ -118,6 +120,12 @@ export class PosCajaComponent implements OnInit, OnDestroy {
   private readonly favoritesStorageKey = 'pos_caja_favorites_v1';
   private readonly destroy$ = new Subject<void>();
   private favoriteProductKeys = new Set<string>();
+  /** Cuándo se leyó el stock por última vez (ms). */
+  private stockLoadedAt = 0;
+  /** Lecturas en curso: una nueva descarta la anterior para que una respuesta lenta no pise el stock reciente. */
+  private catalogRead?: Subscription;
+  private flatRead?: Subscription;
+  private readonly liveStock = new LiveStock();
 
 
   constructor(
@@ -136,7 +144,8 @@ export class PosCajaComponent implements OnInit, OnDestroy {
     public alertService: AlertService,
     private capabilities: CompanyCapabilitiesService,
     private utilsService: UtilsService,
-    private router: Router
+    private router: Router,
+    private stockWatcher?: StockRefreshService
   ) { }
 
   /**
@@ -186,9 +195,12 @@ export class PosCajaComponent implements OnInit, OnDestroy {
     this.today = this.buildEcuadorIsoDate();
     this.loadFavorites();
     this.loadInitialData();
+    this.watchStock();
   }
 
   ngOnDestroy(): void {
+    this.catalogRead?.unsubscribe();
+    this.flatRead?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -454,10 +466,14 @@ export class PosCajaComponent implements OnInit, OnDestroy {
   }
 
   loadProducts(): void {
+    this.stockLoadedAt = Date.now();
+    this.liveStock.readStarted();
     this.spinner.show();
-    this.productsService.getAll(1).pipe(finalize(() => this.spinner.hide())).subscribe({
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.productsService.getAll(1).pipe(finalize(() => this.spinner.hide())).subscribe({
       next: (res: any) => {
         this.products = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
         this.applyFilters();
       },
       error: () => {
@@ -598,6 +614,8 @@ export class PosCajaComponent implements OnInit, OnDestroy {
     this.amountReceived = null;
     this.change = 0;
     this.showPaymentModal = true;
+    // El POS genérico no recibe avisos de otras cajas: al cobrar se pone al día el stock si ya es viejo.
+    if (this.stockWatcher?.isStale(this.stockLoadedAt) && this.stockWatcher.isNeeded(this.products)) this.refreshProductsSilently();
     // El modal se pinta en el siguiente ciclo: el foco va al efectivo recibido (si la forma de pago es efectivo).
     setTimeout(() => this.cashReceivedInput?.nativeElement.focus());
   }
@@ -756,7 +774,8 @@ export class PosCajaComponent implements OnInit, OnDestroy {
         toast.success('Orden creada.');
         this.pendingOrderId = res?.message?.name || null;
         this.clearPage();
-      }
+      },
+      error: () => this.refreshProductsSilently()
     });
   }
 
@@ -932,18 +951,7 @@ export class PosCajaComponent implements OnInit, OnDestroy {
   }
 
   getStockLimitMessage(product: any): string {
-    const productName = product?.nombre || product?.name || 'Producto';
-    if (!this.hasInventory(product)) {
-      return `${productName} no se puede agregar.`;
-    }
-
-    if (!canSellProduct(product)) {
-      return `${productName} está agotado y no se puede agregar.`;
-    }
-
-    const currentQty = this.getCartQuantityForProduct(product);
-    const available = getAvailableStock(product);
-    return `Stock insuficiente para ${productName}. Disponible: ${available} ${getInventoryUnit(product)}. En venta: ${currentQty}.`;
+    return stockLimitMessage(product, this.getCartQuantityForProduct(product));
   }
 
   getCartQuantityForProduct(product: any): number {
@@ -1145,7 +1153,10 @@ export class PosCajaComponent implements OnInit, OnDestroy {
         this.clearPage();
         toast.success('Nota de venta creada en borrador.');
       },
-      error: (err: any) => toast.error(extractApiError(err) || 'No se pudo crear la nota de venta.')
+      error: (err: any) => {
+        toast.error(extractApiError(err) || 'No se pudo crear la nota de venta.');
+        this.refreshProductsSilently();
+      }
     });
   }
 
@@ -1197,7 +1208,10 @@ export class PosCajaComponent implements OnInit, OnDestroy {
         // o deba reintentarse. El RIDE oficial podrá descargarse cuando exista.
         this.openInvoicePrintModal(invoiceName);
       },
-      error: (error: any) => toast.error(extractApiError(error) || 'No se pudo emitir la factura.')
+      error: (error: any) => {
+        toast.error(extractApiError(error) || 'No se pudo emitir la factura.');
+        this.refreshProductsSilently();
+      }
     });
   }
 
@@ -1360,7 +1374,10 @@ export class PosCajaComponent implements OnInit, OnDestroy {
         toast.success('Nota de venta cobrada.');
         this.printPosSaleNote(name);
       },
-      error: (err: any) => toast.error(extractApiError(err) || 'No se pudo cobrar la nota de venta.')
+      error: (err: any) => {
+        toast.error(extractApiError(err) || 'No se pudo cobrar la nota de venta.');
+        this.refreshProductsSilently();
+      }
     });
   }
 
@@ -1461,7 +1478,9 @@ export class PosCajaComponent implements OnInit, OnDestroy {
           return;
         }
         this.openPrintModal(orderId, extractOrderInvoice(res));
-      }
+      },
+      // OrdersService ya mostró el motivo; si fue por stock, la pantalla debe mostrar el real.
+      error: () => this.refreshProductsSilently()
     });
   }
 
@@ -1584,17 +1603,40 @@ export class PosCajaComponent implements OnInit, OnDestroy {
     return String(product?.name || product?.id || product?.codigo || product?.nombre || '').trim();
   }
 
+  /** Vuelve a leer el stock sin bloquear la pantalla. */
   private refreshProductsSilently(): void {
     // El picker cachea las variantes por producto; sin esto, volver a elegir
     // el mismo producto seguiría mostrando el stock de antes de la venta.
     this.productVariantPicker?.clearCache();
-    this.productsService.getAll(1).subscribe({
+    this.stockLoadedAt = Date.now();
+    this.liveStock.readStarted();
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.productsService.getAll(1).subscribe({
       next: (res: any) => {
         this.products = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
         this.applyFilters();
-      }
+      },
+      error: () => undefined
     });
     this.loadProductsFlat();
+  }
+
+  /** Saldos avisados en vivo (ventas de otro equipo, entradas); relee si no bastan o si los datos son viejos. */
+  private watchStock(): void {
+    this.stockWatcher?.changes(() => this.stockLoadedAt, (balances) => this.applyLiveStock(balances))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.stockWatcher?.isNeeded(this.products)) this.refreshProductsSilently();
+      });
+  }
+
+  private applyLiveStock(balances: StockBalance[]): boolean {
+    const complete = this.liveStock.receive(balances, this.products, this.productsFlat);
+    this.productVariantPicker?.clearCache();
+    this.cartService.syncStock(this.productsFlat);
+    this.applyFilters();
+    return complete;
   }
 
   /**
@@ -1604,9 +1646,13 @@ export class PosCajaComponent implements OnInit, OnDestroy {
    * (Ctrl+K): el grid de tarjetas sigue mostrando agrupadores, sin cambios.
    */
   private loadProductsFlat(): void {
-    this.productsService.getAll(1, undefined, 0, '', undefined, undefined, false, true).subscribe({
+    this.flatRead?.unsubscribe();
+    this.flatRead = this.productsService.getAll(1, undefined, 0, '', undefined, undefined, false, true).subscribe({
       next: (res: any) => {
         this.productsFlat = (Array.isArray(res) ? res : (res?.message?.data || [])).filter((p: any) => !p.is_ingredient);
+        this.liveStock.reapply(this.products, this.productsFlat);
+        // La lista plana trae cada variante: sirve para poner al día lo que ya está en el carrito.
+        this.cartService.syncStock(this.productsFlat);
       },
       error: () => undefined
     });

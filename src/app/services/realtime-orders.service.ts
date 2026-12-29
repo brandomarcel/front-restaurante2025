@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { OrdersService, OrdersListResponse } from './orders.service';
+import { isHiddenFromKitchen } from '../core/utils/order-confirmation';
 import { RestaurantRealtimeEvent, RestaurantRealtimeService } from './restaurant-realtime.service';
 
 /* ================================
@@ -110,7 +111,7 @@ export class RealtimeOrdersService {
   }
 
   private handleRestaurantEvent(event: RestaurantRealtimeEvent): void {
-    if (event.event_type !== 'order.created' && event.event_type !== 'order.updated') {
+    if (!['order.created', 'order.updated', 'order.pending'].includes(event.event_type)) {
       if (event.event_type.startsWith('order_split.')) {
         window.dispatchEvent(new CustomEvent('facturada:restaurant-split-changed', { detail: event }));
       }
@@ -146,6 +147,18 @@ export class RealtimeOrdersService {
     const vm = this.mapOne(merged);
     const exists = !!previous;
     if (this.isDuplicatedRealtimeEvent({ ...data, name, data }, action === 'insert' ? 'insert' : 'update')) return;
+    if (event.event_type === 'order.pending' || action === 'items_pending' || action === 'items_rejected') {
+      // Espera a Caja (o Caja no lo aceptó): se ve en su lista, pero no cuenta como nueva (el contador hace sonar a Cocina).
+      if (!exists) this.total$.next(this.total$.value + 1);
+      this.upsert(vm, true, false);
+      return;
+    }
+    if (previous && (action === 'confirmed' || data.confirmed_by) && isHiddenFromKitchen(previous)) {
+      // Recién confirmada: Cocina no la tenía en pantalla, para ella es un pedido nuevo.
+      this.upsert(vm, true, true);
+      this.newCount$.next(this.newCount$.value + 1);
+      return;
+    }
     this.upsert(vm, true, !exists);
   }
 
@@ -277,7 +290,8 @@ export class RealtimeOrdersService {
       notes: o.notes ?? o.observaciones ?? '',
       status,
       type,
-      orderType: String(o.order_type ?? o.type_orden ?? '').trim(),
+      // `orderType` primero: la cola de Cocina vuelve a pasar por aquí ya convertida y perdía «Para llevar».
+      orderType: String(o.order_type ?? o.orderType ?? o.type_orden ?? '').trim(),
       createdAt,
       createdAtISO: createdISO,
 

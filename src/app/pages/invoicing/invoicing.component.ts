@@ -30,6 +30,8 @@ import { ProductVariantPickerComponent } from 'src/app/shared/components/product
 import { PosTerminalSwitcherComponent } from 'src/app/shared/components/pos-terminal-switcher/pos-terminal-switcher.component';
 import { fiscalSeries } from 'src/app/core/utils/fiscal-setup';
 import { clampDiscountAmount, clampDiscountPercentage, computeLineTotals } from 'src/app/shared/utils/line-discount.utils';
+import { StockRefreshService } from 'src/app/pages/pos/services/stock-refresh.service';
+import { LiveStock, StockBalance } from 'src/app/shared/utils/live-stock.utils';
 import { UppercaseInputDirective } from 'src/app/shared/directives/uppercase-input.directive';
 
 type Payment = { name: string; codigo: string; nombre: string; description?: string; };
@@ -85,6 +87,11 @@ export class InvoicingComponent implements OnInit, OnDestroy {
   private subscriptions: Subscription[] = [];
   private readonly customerSearch$ = new Subject<string>();
   private readonly destroy$ = new Subject<void>();
+  /** Cuándo se leyó el stock por última vez (ms). */
+  private stockLoadedAt = 0;
+  /** Lectura en curso: una nueva descarta la anterior para que una respuesta lenta no pise el stock reciente. */
+  private catalogRead?: Subscription;
+  private readonly liveStock = new LiveStock();
 
   isEmitting = false;
   isConfirmingEmission = false;
@@ -122,8 +129,8 @@ export class InvoicingComponent implements OnInit, OnDestroy {
     private invoicesService: InvoicesService,
     private collectionsSvc: InvoiceCollectionsService,
     private utilsService: UtilsService,
-    private capabilities: CompanyCapabilitiesService
-
+    private capabilities: CompanyCapabilitiesService,
+    private stockWatcher?: StockRefreshService
   ) { }
 
   ngOnInit(): void {
@@ -135,10 +142,12 @@ export class InvoicingComponent implements OnInit, OnDestroy {
     this.initializeForms();
     this.initCustomerSearch();
     this.loadInitialData();
+    this.watchStock();
   }
 
   ngOnDestroy(): void {
     this.subscriptions.forEach(sub => sub.unsubscribe());
+    this.catalogRead?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -194,15 +203,36 @@ export class InvoicingComponent implements OnInit, OnDestroy {
 
   loadProducts(): void {
     this.spinner.show();
-    this.productsService.getAll(1).subscribe({
+    this.readProducts(() => toast.error('Error al cargar la lista de productos.'), () => this.spinner.hide());
+  }
+
+  private readProducts(onError: () => void = () => undefined, onEnd: () => void = () => undefined): void {
+    this.stockLoadedAt = Date.now();
+    this.liveStock.readStarted();
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.productsService.getAll(1).pipe(finalize(onEnd)).subscribe({
       next: (res: any) => {
         const all = (Array.isArray(res) ? res : (res?.message?.data || [])) as Product[];
         this.products = all.filter(p => !(p as any).is_ingredient && ((p as any).isactive === undefined || (p as any).isactive === true || Number((p as any).isactive) === 1));
+        this.liveStock.reapply(this.products);
         this.refreshProductSuggestions();
       },
-      error: () => toast.error('Error al cargar la lista de productos.'),
-      complete: () => this.spinner.hide()
+      error: onError
     });
+  }
+
+  /** Saldos avisados en vivo (ventas de otra caja, entradas); relee si no bastan o si los datos son viejos. */
+  private watchStock(): void {
+    this.stockWatcher?.changes(() => this.stockLoadedAt, (balances) => this.applyLiveStock(balances))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.stockWatcher?.isNeeded(this.products)) this.refreshProductsAfterInvoice();
+      });
+  }
+
+  private applyLiveStock(balances: StockBalance[]): boolean {
+    this.productVariantPicker?.clearCache();
+    return this.liveStock.receive(balances, this.products);
   }
 
   loadPaymentMethods(): void {
@@ -1143,6 +1173,8 @@ export class InvoicingComponent implements OnInit, OnDestroy {
     this.emissionRequestFailure = status >= 400 && status < 500 ? 'rejected' : 'unknown';
     this.emissionMessages = [message];
     toast.error(message);
+    // Un rechazo por stock significa que otra venta se llevó el producto: se muestra el saldo real.
+    this.refreshProductsAfterInvoice();
   }
 
   startNewInvoice(): void {
@@ -1182,13 +1214,7 @@ export class InvoicingComponent implements OnInit, OnDestroy {
     // El picker cachea las variantes por producto; sin esto, volver a elegir
     // el mismo producto seguiría mostrando el stock de antes de la venta.
     this.productVariantPicker?.clearCache();
-    this.productsService.getAll(1).subscribe({
-      next: (response: any) => {
-        const products = Array.isArray(response) ? response : response?.message?.data;
-        if (Array.isArray(products)) this.products = products.filter((p: any) => !p.is_ingredient);
-      },
-      error: () => { }
-    });
+    this.readProducts();
   }
 
   // ------------------ Ayudas de la vista ------------------

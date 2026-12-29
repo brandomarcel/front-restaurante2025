@@ -1,3 +1,84 @@
+# FacturADA (front)
+
+## Levantar en local
+
+Cada bloque va en su propia terminal y se queda abierto. Orden: base, backend, front.
+
+**1. Base: Redis, tiempo real (`:9000`) y tareas**
+
+```bash
+cd ~/frappe-bench
+bench start
+```
+
+**2. Backend (`:8002`)**
+
+```bash
+cd ~/frappe-bench
+bench --site facturada_core_simple_test serve --port 8002
+```
+
+El `--site` es obligatorio: sin él responde otro sitio y el login da 401 aunque la clave sea correcta.
+
+**3. Front (`:4200`)**
+
+```bash
+cd ~/front-restaurante2025
+npm install   # solo la primera vez o si cambió package.json
+npx ng serve --host 0.0.0.0 --port 4200 --proxy-config src/proxy.conf.json
+```
+
+Abrir <http://localhost:4200>, o `http://<IP de este equipo>:4200` desde otro equipo o celular de la red.
+
+### Después de bajar cambios del backend
+
+```bash
+cd ~/frappe-bench
+bench --site facturada_core_simple_test migrate
+```
+
+Sin esto fallan las pantallas que usan campos nuevos.
+
+### Con contabilidad (sitio piloto)
+
+Con `bench start` ya abierto, en dos terminales:
+
+```bash
+cd ~/frappe-bench
+bench --site facturada_erpnext_pilot.localhost serve --port 8004
+```
+
+```bash
+cd ~/front-restaurante2025
+npx ng serve --host 0.0.0.0 --port 4211 --proxy-config src/proxy.conf.pilot.json
+```
+
+Abrir <http://localhost:4211>. Este sitio se migra aparte:
+`bench --site facturada_erpnext_pilot.localhost migrate`.
+
+### Servicio del SRI (solo para emitir comprobantes, `:8090`)
+
+```bash
+cd ~/services/sri-service
+npm install   # solo la primera vez
+npm run dev
+```
+
+El ambiente (Pruebas o Producción) lo define cada empresa en Configuración: en local, usar siempre Pruebas.
+
+### Si algo no levanta
+
+| Síntoma | Qué revisar |
+| --- | --- |
+| «Port already in use» | Ya está corriendo. Ver quién usa el puerto: `ss -ltnp \| grep 8002` |
+| Login da 401 con la clave correcta | El backend se abrió sin `--site` |
+| Error 502/504 o «ECONNREFUSED» en `/api` | Falta el backend (paso 2) |
+| No llegan pedidos ni avisos en vivo | Falta `bench start` (paso 1) |
+| «Unknown column…» | Falta `migrate` en ese sitio |
+
+---
+
+## Plantilla original (angular-tailwind)
 
 <p align="center">
     <a href="https://github.com/luciano-work/angular-tailwind/stargazers">
@@ -92,6 +173,3 @@ Check out our awesome sponsors!
 
 The Tailwind name and logos are trademarks of Tailwind Labs Inc.
 The Angular name and logos are trademarks of Google.
-
-CAMBIOS
-npx ng serve --host 0.0.0.0 --port 4200 --proxy-config src/proxy.conf.json

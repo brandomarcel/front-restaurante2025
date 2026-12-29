@@ -1,47 +1,52 @@
-<article class="kds-card" [ngClass]="['is-' + kitchenStage, isDelayed ? 'is-late' : '', isNewOrder ? 'is-fresh' : '']">
-  <!-- Encabezado: a quién va (mesa/alias), número y tiempo -->
-  <header class="flex items-start justify-between gap-2">
+<!-- La comanda se va llenando: encabezado vacío, barra de avance al prepararse, encabezado verde al estar lista -->
+<article class="ticket" [ngClass]="['is-' + kitchenStage, isNewOrder ? 'is-fresh' : '', delivered ? 'is-delivered' : '']">
+  <header class="ticket-head">
     <div class="min-w-0">
-      <p class="truncate text-xl font-black leading-tight text-foreground">{{ headline() }}</p>
-      <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-        <span *ngIf="typeLabel" class="kds-type">{{ typeLabel }}</span>
+      <h3 class="ticket-title">{{ headline() }}</h3>
+      <p class="ticket-meta">
+        <span *ngIf="typeLabel" class="type-chip">{{ typeLabel }}</span>
         <span>Orden {{ order.name }}</span>
       </p>
     </div>
-    <div class="flex shrink-0 items-start gap-1.5">
-      <span *ngIf="showUrgencyPill" class="kds-timer" [ngClass]="urgencyPillClass()" [attr.aria-label]="minutes + ' minutos, ' + urgencyText()">
-        {{ minutes }}<small>min</small>
-      </span>
-      <button type="button" class="kds-icon-btn" (click)="open.emit(order)" aria-label="Ver detalle del pedido" title="Ver detalle">⋯</button>
+    <div class="flex shrink-0 items-start gap-1">
+      <span *ngIf="showWait" class="wait" [class.is-late]="isDelayed" [attr.aria-label]="'Espera ' + wait + (isDelayed ? ', demorado' : '')">{{ wait }}</span>
+      <button type="button" class="more" (click)="open.emit(order)" [attr.aria-label]="'Ver detalle de ' + headline()" title="Ver detalle">⋯</button>
     </div>
   </header>
 
-  <p *ngIf="orderNotes()" class="kds-order-note"><span class="sr-only">Nota del pedido: </span>{{ orderNotes() }}</p>
+  <app-order-progress *ngIf="kitchenStage === 'PREP'" class="ticket-progress" [order]="order"></app-order-progress>
 
-  <!-- Productos: todos visibles; un toque avanza el estado de cada uno -->
-  <ul class="mt-3 space-y-1.5" aria-label="Productos del pedido">
+  <p *ngIf="orderNotes()" class="note is-order"><span class="sr-only">Nota del pedido: </span>{{ orderNotes() }}</p>
+
+  <ul class="dishes" aria-label="Productos del pedido">
     <li *ngFor="let it of order.items">
-      <button type="button" class="kds-item" [ngClass]="'is-' + itemStateKey(it)"
-        [disabled]="!allowActions || !itemAction(it) || actionPending || isItemPending(it)"
-        (click)="emitItemUpdate(it)"
-        [attr.aria-label]="getItemQty(it) + ' ' + getItemName(it) + (itemAction(it) ? ', tocar para marcar ' + itemActionLabel(it) : '')">
-        <span class="kds-qty">{{ getItemQty(it) }}</span>
-        <span class="min-w-0 flex-1">
-          <span class="kds-item-name">{{ getItemName(it) }}</span>
-          <span *ngIf="(it.addition_batch ?? 0) > 0" class="kds-added">Agregado</span>
-          <span *ngIf="getItemModifiers(it)" class="block text-xs font-medium text-muted-foreground">+ {{ getItemModifiers(it) }}</span>
-          <span *ngIf="getItemNotes(it)" class="kds-item-note">{{ getItemNotes(it) }}</span>
-        </span>
-        <span class="kds-item-state">{{ isItemPending(it) ? '…' : itemStateLabel(it) }}</span>
+      <!-- Al prepararse, cada plato se marca listo con un toque; otro toque lo desmarca -->
+      <button *ngIf="canMark(it); else plain" type="button" class="dish text-left" [class.is-done]="isReady(it)"
+        role="checkbox" [attr.aria-checked]="isReady(it)" [disabled]="actionPending || isItemPending(it)" (click)="emitItemUpdate(it)">
+        <ng-container *ngTemplateOutlet="dish; context: { $implicit: it }"></ng-container>
+        <span class="check" [class.is-busy]="isItemPending(it)" aria-hidden="true"></span>
       </button>
+      <ng-template #plain>
+        <div class="dish">
+          <ng-container *ngTemplateOutlet="dish; context: { $implicit: it }"></ng-container>
+          <span *ngIf="kitchenStage === 'NEW' && isReady(it)" class="dish-state">Ya está listo</span>
+        </div>
+      </ng-template>
     </li>
-    <li *ngIf="(order.items?.length ?? 0) === 0" class="py-2 text-center text-xs text-muted-foreground">Sin productos.</li>
+    <li *ngIf="(order.items?.length ?? 0) === 0" class="py-3 text-center text-muted-foreground">Sin productos.</li>
   </ul>
 
-  <!-- Acción principal del pedido completo: el mismo texto que en Caja y en el detalle -->
-  <footer *ngIf="allowActions" class="mt-3">
-    <button type="button" class="kds-primary" [ngClass]="'is-' + kitchenStage" [disabled]="actionPending" (click)="emitNext()">
-      {{ actionPending ? 'Actualizando…' : nextActionLabel }}
-    </button>
-  </footer>
+  <button *ngIf="allowActions" type="button" class="next text-center" [disabled]="actionPending" (click)="emitNext()">
+    {{ actionPending ? 'Actualizando…' : nextActionLabel }}
+  </button>
 </article>
+
+<ng-template #dish let-it>
+  <span class="qty">{{ getItemQty(it) }}</span>
+  <span class="dish-name">
+    {{ getItemName(it) }}
+    <span *ngIf="(it.addition_batch ?? 0) > 0" class="added">Agregado</span>
+    <span *ngIf="getItemModifiers(it)" class="modifiers">+ {{ getItemModifiers(it) }}</span>
+    <span *ngIf="getItemNotes(it)" class="note">{{ getItemNotes(it) }}</span>
+  </span>
+</ng-template>

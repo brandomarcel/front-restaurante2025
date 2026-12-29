@@ -75,6 +75,7 @@
             </p>
             <p class="truncate text-[11px] text-muted-foreground">{{ email(user) }}</p>
           </div>
+          <span *ngIf="needsConfirmation(user)" class="inline-flex shrink-0 rounded-full bg-warning-100 px-2 py-1 text-[11px] font-semibold text-warning-800" title="Caja confirma sus pedidos antes de prepararlos">Caja confirma</span>
           <span class="inline-flex shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary">{{ roleDisplay(user) }}</span>
           <span class="inline-flex w-[92px] shrink-0 items-center justify-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
             [ngClass]="isActive(user) ? 'bg-success-50 text-success-700' : 'bg-muted text-muted-foreground'">
@@ -194,6 +195,10 @@
             <p class="rounded-lg bg-warning-50 px-3 py-2 text-xs font-semibold text-warning-800">No hay roles disponibles para asignar con el plan actual del negocio.</p>
           </ng-template>
           <p *ngIf="submitted && form.get('business_role')?.invalid" class="field-error">Elige un rol.</p>
+          <label *ngIf="isWaiterRoleSelected" class="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-border p-3 text-xs has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+            <input class="mt-0.5" type="checkbox" formControlName="orders_need_confirmation" />
+            <span><b class="block text-foreground">Sus pedidos los confirma Caja</b><span class="text-muted-foreground">El pedido no se prepara ni se imprime hasta que Caja lo confirme. Útil para meseros nuevos o temporales.</span></span>
+          </label>
         </section>
 
         <!-- 3. Acceso -->
