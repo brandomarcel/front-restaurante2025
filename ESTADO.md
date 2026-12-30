@@ -9,15 +9,19 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 
 ## Últimos Cambios (Hecho)
 
+- 2026-12-29 18:02: **publicado en producción** todo lo del 28 y 29 de diciembre: front `99e4016`, Core `38a3afd`, Lite `4a6d112` y
+  Restaurante `076baa1`, con `migrate` y `bench restart`. El front salió antes que el backend (16:43) y, hasta reiniciar,
+  Restaurante falló a ratos: publicar siempre primero el backend, con `migrate` y reinicio. Comprobado sin sesión que
+  todos los procesos web cargan el código nuevo; falta probar una orden y una subcuenta con factura.
 - 2026-12-29 (Claude): **Desk del contador limitado a lo suyo** (`facturada_erpnext`, sin cambios en el front). Ya no crea
-  ni edita compañías ni ve lo que no usa; solo el espacio FacturADA Contabilidad. Instalado en el piloto, sin publicar.
+  ni edita compañías ni ve lo que no usa; solo el espacio FacturADA Contabilidad. Instalado solo en el piloto.
   Detalle en el `ESTADO.md` y `docs/USO_DESK.md` de esa app.
 - 2026-12-29 (Claude): **stock en vivo entre cajas para cualquier negocio, pago del Mesero y obsequios a 0** (aprobado por
   el usuario; Lite, Restaurante y front). (1) Cada movimiento de inventario avisa el saldo nuevo a los POS y a Facturar,
   que lo cambian en pantalla sin releer el catálogo; antes solo se enteraba el restaurante. (2) Crear una orden con el pago
   incluido exige `billing.create` (un Mesero podía por la API). (3) Una línea guardada a precio 0 conserva el 0 al cobrar,
   facturar, reemitir o hacer nota de crédito. Además `get_productos` con variantes pasó de 9,3 s a 0,15 s por página con
-  5.000 productos. Reglas en `CLAUDE.md`. **No requiere `migrate` propio**, sin publicar; primero el backend,
+  5.000 productos. Reglas en `CLAUDE.md`. **No requiere `migrate` propio**, primero el backend,
   luego el front. Visto en Chromium con ventas desde otra sesión: ferretería (POS genérico y Facturar, 4→0→4 sin lecturas
   de catálogo) y cafetería (porciones 11→9→10→11). Pruebas: front 939 (919 OK, 20 heredadas; 26 nuevas), lint 19
   heredados; backend en los `ESTADO.md` de Lite y Restaurante. A `invoicing.behavior.spec.ts` solo se le añadió un socket
@@ -26,18 +30,18 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
   orden o anular una nota POS ya no falla si el producto se vendió después (vuelve con una Entrada); cobrar dos veces una
   nota no descuenta doble (pasaba en modo Simple con terminal con bodega); POS y Facturar cargan más de 100 productos;
   el tope de un plato dice cuántas porciones quedan; el stock en pantalla se relee solo; el escáner rechaza insumos y
-  limita platos. Reglas en `CLAUDE.md`. **No requiere `migrate` propio**, sin publicar; primero Lite y
+  limita platos. Reglas en `CLAUDE.md`. **No requiere `migrate` propio**, primero Lite y
   Restaurante juntos (Restaurante importa una función nueva de Lite), luego el front. Pruebas: front 913 (893 OK, 20
   heredadas; 45 nuevas), lint 19 heredados; backend Lite 453 (23 nuevas) y
   Restaurante 159 + 2 (12 nuevas) OK. En Chromium, con ventas desde
   otra sesión: 41→38→40→41 unidades sin recargar. POS genérico y escáner también, con el negocio
   «FERRETERIA PRUEBA POS» (612 productos): tope, agotado, cobro repetido y anular con producto inactivo.
 - 2026-12-29 (Claude, aprobado por el usuario): **el cobro de una subcuenta cuenta en la caja de quien la cobra**, no de quien
-  dividió la cuenta. Solo backend (Restaurante), **requiere `bench migrate`**; sin publicar. Pruebas en
+  dividió la cuenta. Solo backend (Restaurante), **requiere `bench migrate`**. Pruebas en
   su `ESTADO.md` (172/172).
 - 2026-12-29 (Claude, aprobado por el usuario): **«¿Cómo paga?» al cobrar una subcuenta** (front y Restaurante): «Cobrar» abre
   las formas de pago con lo elegido al dividir ya marcado; se puede cambiar, poner el número de transferencia o pagar con
-  dos formas. Sin publicar; **primero el backend** (con uno anterior, el cambio de forma de pago se ignora sin
+  dos formas. **Primero el backend** (con uno anterior, el cambio de forma de pago se ignora sin
   avisar). Visto en Chromium a 1366 y 375 px con la emisión simulada (la cafetería no tiene firma). Pruebas: front 974 (954
   OK, 20 heredadas; 35 nuevas), Restaurante 182/182, lint 19 heredados.
 - Por decidir (2026-12-29, inventario): (a) dos platos que comparten insumo no se suman en el POS (el backend rechaza);
@@ -48,8 +52,8 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
 - 2026-12-29 (Claude): **cancelar una orden ya no es un clic sin control** (aprobado por el usuario). Antes un Cajero podía
   cancelar una orden cobrada sin motivo y el cobro desaparecía del cierre de caja. Ahora pide confirmación; cobrada, solo
   Administrador/Gerente con motivo; facturada (o con subcuenta facturada), nunca. Tarjeta «Cobrada» con el pago guardado
-  y «Corregir forma de pago», que ya no pasa el cobro a la caja de quien corrige. Reglas en `CLAUDE.md`. **Sin
-  publicar:** primero backend (Core y Restaurante, **con `bench migrate`**), luego el front. Migrados
+  y «Corregir forma de pago», que ya no pasa el cobro a la caja de quien corrige. Reglas en `CLAUDE.md`.
+  Primero backend (Core y Restaurante, **con `bench migrate`**), luego el front. Migrados
   `facturada_core_simple_test` y el piloto contable, el mismo día con respaldo previo
   (`20261229_145239-…-database.sql.gz`). Pruebas: 38 nuevas, suite 868 (848 OK, 20 heredadas),
   lint 19 heredados. Recorrido en Chromium OK (1366 px y la ventana a 375 px; el Cajero, simulando sus permisos).
@@ -58,8 +62,8 @@ El trabajo local observado se concentra en la configuración de desarrollo del f
   pago «Transferencia o depósito» se guarda y se ve como «Transferencia bancaria» (nombre de Lite).
 - 2026-12-28 (Claude): **pedido «Por confirmar»**: con la casilla «Sus pedidos los confirma Caja» en un mesero
   (Usuarios), sus pedidos y agregados esperan a que Caja los confirme antes de ir a cocina, imprimirse y descontar
-  stock. Franja de avisos en toda la app para quien cobra, con Confirmar y Revisar. Reglas en `CLAUDE.md`. Sin
-  publicar: primero backend (Core y Restaurante **con `bench migrate`**, sin él crear órdenes falla), luego el front.
+  stock. Franja de avisos en toda la app para quien cobra, con Confirmar y Revisar. Reglas en `CLAUDE.md`.
+  Primero backend (Core y Restaurante **con `bench migrate`**, sin él crear órdenes falla), luego el front.
   Pruebas: 71 nuevas. Las pruebas detectaron y se corrigió: la espera de un agregado salía con la edad de la orden (backend)
   y Cocina sonaba por un agregado que aún no veía (`isHiddenFromKitchen`). Migrados `facturada_core_simple_test` y el
   piloto contable (con respaldo previo). **Recorrido en el navegador OK** (mesero a 375 px, Caja a 1366 y 375 px, con
